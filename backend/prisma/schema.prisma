@@ -1,0 +1,80 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Drone {
+  id             Int      @id @default(autoincrement())
+  name           String
+  status         DroneStatus
+  batteryPercent Int
+  latitude       Float?
+  longitude      Float?
+  lastHeartbeat  DateTime?
+  createdAt      DateTime @default(now())
+
+  missions       Mission[]
+}
+
+model Mission {
+  id              Int           @id @default(autoincrement())
+  name            String
+  status          MissionStatus
+  areaType        AreaType
+  altitude        Int
+  overlapPercent  Int
+  progressPercent Int           @default(0)
+
+  startTime       DateTime?
+  endTime         DateTime?
+  createdAt       DateTime      @default(now())
+
+  droneId         Int
+  drone           Drone         @relation(fields: [droneId], references: [id])
+
+  waypoints       Waypoint[]
+  report          SurveyReport?
+}
+
+model Waypoint {
+  id        Int     @id @default(autoincrement())
+  latitude  Float
+  longitude Float
+  sequence  Int
+
+  missionId Int
+  mission   Mission @relation(fields: [missionId], references: [id])
+}
+
+model SurveyReport {
+  id              Int      @id @default(autoincrement())
+  durationSeconds Int
+  distanceMeters  Float
+  areaCovered     Float
+  createdAt       DateTime @default(now())
+
+  missionId Int     @unique
+  mission   Mission @relation(fields: [missionId], references: [id])
+}
+
+enum DroneStatus {
+  AVAILABLE
+  IN_MISSION
+  CHARGING
+}
+
+enum MissionStatus {
+  PLANNED
+  RUNNING
+  PAUSED
+  COMPLETED
+  ABORTED
+}
+
+enum AreaType {
+  PERIMETER
+  CROSSHATCH
+}
