@@ -85,6 +85,19 @@ app.get("/api/drones", async (req, res) => {
   const drones = await prisma.drone.findMany();
   res.json(drones);
 });
+// Get all missions
+app.get("/api/missions", async (req, res) => {
+  const missions = await prisma.mission.findMany({
+    include: {
+      drone: true,
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  res.json(missions);
+});
 
 // Create a new mission (USER ACTION)
 app.post("/api/missions", async (req, res) => {
