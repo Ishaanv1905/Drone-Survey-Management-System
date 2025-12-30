@@ -12,6 +12,66 @@ const prisma = new PrismaClient({
   datasourceUrl: process.env.DATABASE_URL,
 });
 
+function runMission(missionId, droneId, startProgress = 0) {
+  let progress = startProgress;
+
+  const interval = setInterval(async () => {
+    progress += 10;
+
+    await prisma.mission.update({
+      where: { id: missionId },
+      data: { progressPercent: progress },
+    });
+
+    io.emit("mission_update", {
+      missionId,
+      progress,
+      status: "RUNNING",
+    });
+
+    console.log(`Mission ${missionId} progress: ${progress}%`);
+
+    if (progress >= 100) {
+      clearInterval(interval);
+      delete runningMissions[missionId];
+
+      await prisma.mission.update({
+        where: { id: missionId },
+        data: {
+          status: "COMPLETED",
+          endTime: new Date(),
+          progressPercent: 100,
+        },
+      });
+
+      await prisma.drone.update({
+        where: { id: droneId },
+        data: { status: "AVAILABLE" },
+      });
+
+      await prisma.surveyReport.create({
+        data: {
+          missionId,
+          durationSeconds: 300,
+          distanceMeters: 1200,
+          areaCovered: 900,
+        },
+      });
+
+      io.emit("mission_update", {
+        missionId,
+        progress: 100,
+        status: "COMPLETED",
+      });
+
+      console.log(`Mission ${missionId} completed`);
+    }
+  }, 5000);
+
+  runningMissions[missionId] = interval;
+}
+
+
 app.use(cors());
 app.use(express.json());
 
@@ -114,7 +174,7 @@ app.post("/api/missions", async (req, res) => {
   }
 });
 
-// Start a mission (USER clicks "Start Mission")
+// Start a mission (USER clicks "Start Mission")-------------------------------------------------------------
 app.post("/api/missions/:id/start", async (req, res) => {
   try {
     // 1️⃣ Get mission ID from URL
@@ -149,51 +209,65 @@ app.post("/api/missions/:id/start", async (req, res) => {
     // 6️⃣ Start simulated mission progress
     let progress = 0;
 
-    const interval = setInterval(async () => {
-      progress += 10;
+    runMission(missionId, mission.droneId, 0);
 
-      // Update progress in DB
-      await prisma.mission.update({
-        where: { id: missionId },
-        data: { progressPercent: progress },
-      });
+    // const interval = setInterval(async () => {
+    //   progress += 10;
 
-      console.log(`Mission ${missionId} progress: ${progress}%`);
+    //   // Update progress in DB
+    //   await prisma.mission.update({
+    //     where: { id: missionId },
+    //     data: { progressPercent: progress },
+    //   });
 
-      // 7️⃣ Mission completed
-      if (progress >= 100) {
-        clearInterval(interval);
-        delete runningMissions[missionId];
+    //         // Send live update to all connected clients
+    //     io.emit("mission_update", {
+    //     missionId,
+    //     progress,
+    //     status: "RUNNING",
+    //     });
 
-        // Mark mission as completed
-        await prisma.mission.update({
-          where: { id: missionId },
-          data: {
-            status: "COMPLETED",
-            endTime: new Date(),
-            progressPercent: 100,
-          },
-        });
+    //   console.log(`Mission ${missionId} progress: ${progress}%`);
 
-        // Make drone AVAILABLE again
-        await prisma.drone.update({
-          where: { id: mission.droneId },
-          data: { status: "AVAILABLE" },
-        });
+    //   // 7️⃣ Mission completed
+    //   if (progress >= 100) {
+    //     clearInterval(interval);
+    //     delete runningMissions[missionId];
 
-        // Create survey report
-        await prisma.surveyReport.create({
-          data: {
-            missionId,
-            durationSeconds: 300,
-            distanceMeters: 1200,
-            areaCovered: 900,
-          },
-        });
+    //     // Mark mission as completed
+    //     await prisma.mission.update({
+    //       where: { id: missionId },
+    //       data: {
+    //         status: "COMPLETED",
+    //         endTime: new Date(),
+    //         progressPercent: 100,
+    //       },
+    //     });
 
-        console.log(`Mission ${missionId} completed`);
-      }
-    }, 5000); // every 2 seconds
+    //     // Make drone AVAILABLE again
+    //     await prisma.drone.update({
+    //       where: { id: mission.droneId },
+    //       data: { status: "AVAILABLE" },
+    //     });
+
+    //     // Create survey report
+    //     await prisma.surveyReport.create({
+    //       data: {
+    //         missionId,
+    //         durationSeconds: 300,
+    //         distanceMeters: 1200,
+    //         areaCovered: 900,
+    //       },
+    //     });
+
+    //        io.emit("mission_update", {
+    //     missionId,
+    //     progress: 100,
+    //     status: "COMPLETED",
+    //     });
+    //     console.log(`Mission ${missionId} completed`);
+    //   }
+    // }, 5000); // every 2 seconds
 
     // Save interval reference
     runningMissions[missionId] = interval;
@@ -206,7 +280,7 @@ app.post("/api/missions/:id/start", async (req, res) => {
   }
 });
 
-// Pause a running mission
+// Pause a running mission---------------------------------------------------------------------------------
 app.post("/api/missions/:id/pause", async (req, res) => {
   try {
     // 1️⃣ Get mission ID from URL
@@ -247,7 +321,7 @@ app.post("/api/missions/:id/pause", async (req, res) => {
   }
 });
 
-// Resume a paused mission
+// Resume a paused mission--------------------------------------------------------------------------------
 app.post("/api/missions/:id/resume", async (req, res) => {
   try {
     const missionId = parseInt(req.params.id);
@@ -276,42 +350,60 @@ app.post("/api/missions/:id/resume", async (req, res) => {
     // Resume progress from current value
     let progress = mission.progressPercent;
 
-    const interval = setInterval(async () => {
-      progress += 10;
+    runMission(missionId, mission.droneId, mission.progressPercent);
 
-      await prisma.mission.update({
-        where: { id: missionId },
-        data: { progressPercent: progress },
-      });
+    // const interval = setInterval(async () => {
+    //   progress += 10;
 
-      if (progress >= 100) {
-        clearInterval(interval);
-        delete runningMissions[missionId];
+    //   await prisma.mission.update({
+    //     where: { id: missionId },
+    //     data: { progressPercent: progress },
+    //   });
 
-        await prisma.mission.update({
-          where: { id: missionId },
-          data: {
-            status: "COMPLETED",
-            endTime: new Date(),
-            progressPercent: 100,
-          },
-        });
+    //         // Send live update to all connected clients
+    //     io.emit("mission_update", {
+    //     missionId,
+    //     progress,
+    //     status: "RUNNING",
+    //     });
 
-        await prisma.drone.update({
-          where: { id: mission.droneId },
-          data: { status: "AVAILABLE" },
-        });
+    //     console.log(`Mission ${missionId} resumed progress: ${progress}%`);
 
-        await prisma.surveyReport.create({
-          data: {
-            missionId,
-            durationSeconds: 300,
-            distanceMeters: 1200,
-            areaCovered: 900,
-          },
-        });
-      }
-    }, 5000);
+    //   if (progress >= 100) {
+    //     clearInterval(interval);
+    //     delete runningMissions[missionId];
+
+    //     await prisma.mission.update({
+    //       where: { id: missionId },
+    //       data: {
+    //         status: "COMPLETED",
+    //         endTime: new Date(),
+    //         progressPercent: 100,
+    //       },
+    //     });
+
+    //     await prisma.drone.update({
+    //       where: { id: mission.droneId },
+    //       data: { status: "AVAILABLE" },
+    //     });
+
+    //     await prisma.surveyReport.create({
+    //       data: {
+    //         missionId,
+    //         durationSeconds: 300,
+    //         distanceMeters: 1200,
+    //         areaCovered: 900,
+    //       },
+    //     });
+
+    //         io.emit("mission_update", {
+    //     missionId,
+    //     progress: 100,
+    //     status: "COMPLETED",
+    //     });
+    //     console.log(`Mission ${missionId} completed`);
+    //   }
+    // }, 5000);
 
     runningMissions[missionId] = interval;
 
@@ -371,6 +463,31 @@ app.post("/api/missions/:id/abort", async (req, res) => {
 });
 
 const PORT = 3000;
-app.listen(PORT, () => {
+// Import Node's HTTP module
+const http = require("http");
+
+// Create an HTTP server using Express app
+const server = http.createServer(app);
+
+// Attach Socket.io to the server
+const { Server } = require("socket.io");
+const io = new Server(server, {
+  cors: {
+    origin: "*", // allow any frontend for now
+  },
+});
+
+// Listen for socket connections
+io.on("connection", (socket) => {
+  console.log("Client connected via WebSocket");
+
+  // When client disconnects
+  socket.on("disconnect", () => {
+    console.log("Client disconnected");
+  });
+});
+
+// Start the combined HTTP + WebSocket server
+server.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
