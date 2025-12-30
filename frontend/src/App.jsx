@@ -19,6 +19,20 @@ function App() {
       .then(setMissions)
       .catch(console.error);
   }, []);
+  // Call backend to control mission
+function controlMission(missionId, action) {
+  fetch(`http://localhost:3000/api/missions/${missionId}/${action}`, {
+    method: "POST",
+  })
+    .then((res) => res.json())
+    .then(() => {
+      // Refresh missions after action
+      return fetch("http://localhost:3000/api/missions")
+        .then((res) => res.json())
+        .then(setMissions);
+    })
+    .catch(console.error);
+}
 
   return (
     <div style={{ padding: "20px" }}>
@@ -34,16 +48,46 @@ function App() {
       </ul>
 
       <h2>Missions</h2>
-      <ul>
-        {missions.map((mission) => (
-          <li key={mission.id}>
-            <strong>{mission.name}</strong> <br />
-            Status: {mission.status} <br />
-            Progress: {mission.progressPercent}% <br />
-            Drone: {mission.drone?.name}
-          </li>
-        ))}
-      </ul>
+          <ul>
+      {missions.map((mission) => (
+        <li key={mission.id} style={{ marginBottom: "15px" }}>
+          <strong>{mission.name}</strong> <br />
+          Status: {mission.status} <br />
+          Progress: {mission.progressPercent}% <br />
+          Drone: {mission.drone?.name} <br />
+
+          {/* CONTROL BUTTONS */}
+          {mission.status === "PLANNED" && (
+            <button onClick={() => controlMission(mission.id, "start")}>
+              Start
+            </button>
+          )}
+
+          {mission.status === "RUNNING" && (
+            <>
+              <button onClick={() => controlMission(mission.id, "pause")}>
+                Pause
+              </button>
+              <button onClick={() => controlMission(mission.id, "abort")}>
+                Abort
+              </button>
+            </>
+          )}
+
+          {mission.status === "PAUSED" && (
+            <>
+              <button onClick={() => controlMission(mission.id, "resume")}>
+                Resume
+              </button>
+              <button onClick={() => controlMission(mission.id, "abort")}>
+                Abort
+              </button>
+            </>
+          )}
+        </li> 
+      ))}
+    </ul>
+
     </div>
   );
 }
