@@ -88,7 +88,12 @@ router.post("/:id/pause", async (req, res) => {
     where: { id: missionId },
     data: { status: "PAUSED" },
   });
+    req.io.emit("mission_update", {
+    missionId,
+    status: "PAUSED",
+  });
 
+  console.log(`Mission ${missionId} paused`);
   res.json({ message: "Mission paused" });
 });
 
@@ -107,7 +112,11 @@ router.post("/:id/resume", async (req, res) => {
   });
   //console.log("REQ.IO =", req.io);
   runMission(req.io, missionId, mission.droneId, mission.progressPercent);
-
+    req.io.emit("mission_update", {
+    missionId,
+    status: "RUNNING",
+  });
+  console.log(`Mission ${missionId} resumed`);
   res.json({ message: "Mission resumed" });
 });
 
@@ -124,7 +133,11 @@ router.post("/:id/abort", async (req, res) => {
     where: { id: missionId },
     data: { status: "ABORTED", endTime: new Date() },
   });
-
+  req.io.emit("mission_update", {
+    missionId,
+    status: "ABORTED",
+  });
+  console.log(`Mission ${missionId} aborted`);
   res.json({ message: "Mission aborted" });
 });
 

@@ -13,7 +13,7 @@ function runMission(io, missionId, droneId, startProgress = 0) {
   let progress = startProgress;
 
   const interval = setInterval(async () => {
-    progress += 10;
+    progress = Math.min(progress + 1, 100);
 
     // Update progress in DB
     await prisma.mission.update({
@@ -66,7 +66,7 @@ function runMission(io, missionId, droneId, startProgress = 0) {
 
       console.log(`Mission ${missionId} completed`);
     }
-  }, 5000);
+  }, 1000);
 
   runningMissions[missionId] = interval;
 }
