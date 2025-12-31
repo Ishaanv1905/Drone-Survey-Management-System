@@ -23,7 +23,7 @@ async function main() {
       },
       {
         name: "Drone-Beta",
-        status: "CHARGING",
+        status: "AVAILABLE",
         batteryPercent: 42,
         latitude: 12.9721,
         longitude: 77.5951,

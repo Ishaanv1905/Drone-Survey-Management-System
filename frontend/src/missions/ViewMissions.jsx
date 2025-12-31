@@ -40,11 +40,42 @@ function ViewMissions() {
 
   // 3️⃣ Handle mission control actions
   const handleAction = async (missionId, action) => {
+  // 🔥 1. Optimistically update UI immediately
+  setMissions((prevMissions) =>
+    prevMissions.map((mission) => {
+      if (mission.id !== missionId) return mission;
+
+      if (action === "pause") {
+        return { ...mission, status: "PAUSED" };
+      }
+
+      if (action === "resume") {
+        return { ...mission, status: "RUNNING" };
+      }
+
+      if (action === "abort") {
+        return { ...mission, status: "ABORTED" };
+      }
+
+      if (action === "start") {
+        return { ...mission, status: "RUNNING" };
+      }
+
+      return mission;
+    })
+  );
+
+  // 🔁 2. Tell backend to actually do it
+  try {
     await fetch(
       `http://localhost:3000/api/missions/${missionId}/${action}`,
       { method: "POST" }
     );
-  };
+  } catch (err) {
+    console.error("Action failed:", err);
+    // (Optional rollback could be added here)
+  }
+};
 
   return (
     <div>

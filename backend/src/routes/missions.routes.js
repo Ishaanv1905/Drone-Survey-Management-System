@@ -88,9 +88,14 @@ router.post("/:id/pause", async (req, res) => {
     where: { id: missionId },
     data: { status: "PAUSED" },
   });
+    const mission = await prisma.mission.findUnique({
+    where: { id: missionId },
+  });
+
     req.io.emit("mission_update", {
     missionId,
     status: "PAUSED",
+    progress: mission.progressPercent,
   });
 
   console.log(`Mission ${missionId} paused`);

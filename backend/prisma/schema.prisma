@@ -78,4 +78,5 @@ enum MissionStatus {
 enum AreaType {
   PERIMETER
   CROSSHATCH
+  GRID
 }
