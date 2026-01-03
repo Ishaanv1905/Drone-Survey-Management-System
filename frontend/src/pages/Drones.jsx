@@ -4,13 +4,26 @@ import { useEffect, useState } from "react";
 function Drones() {
   const [drones, setDrones] = useState([]);
 
+  const [page, setPage] = useState(1);
+  const [limit] = useState(10);
+  const [totalPages, setTotalPages] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("");
+
   // Fetch drones
   useEffect(() => {
-    fetch("http://localhost:3000/api/drones")
+    const params = new URLSearchParams({ page, limit: limit.toString() });
+    if (statusFilter) params.append("status", statusFilter);
+
+    fetch(`http://localhost:3000/api/drones?${params}`)
       .then((res) => res.json())
-      .then((data) => setDrones(data));
-  }, 
-  []);
+      .then((data) => {
+        setDrones(data.drones || data); // Handle both paginated and non-paginated responses
+        if (data.pagination) {
+          setTotalPages(data.pagination.totalPages);
+        }
+      })
+      .catch((err) => console.error("Error fetching drones:", err));
+  }, [page, limit, statusFilter]);
     useEffect(() => {
     socket.on("drone_update", (updatedDrone) => {
       console.log("LIVE DRONE UPDATE:", updatedDrone);
@@ -53,6 +66,26 @@ function Drones() {
   return (
   <div>
     <h2 style={{ marginBottom: "20px" }}>🚁 Drone Fleet</h2>
+
+    {/* Filter by status */}
+    <div style={{ marginBottom: "15px" }}>
+      <label>
+        <strong>Filter by Status:</strong>
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
+          style={{ marginLeft: "10px", padding: "5px" }}
+        >
+          <option value="">All</option>
+          <option value="AVAILABLE">AVAILABLE</option>
+          <option value="IN_MISSION">IN_MISSION</option>
+          <option value="CHARGING">CHARGING</option>
+        </select>
+      </label>
+    </div>
 
     {drones.map((drone) => (
       <div
@@ -121,11 +154,34 @@ function Drones() {
           >
             <option value="AVAILABLE">AVAILABLE</option>
             <option value="CHARGING">CHARGING</option>
-            <option value="IN-MISSION">IN-MISSION</option>
+            <option value="IN_MISSION">IN_MISSION</option>
           </select>
         </div>
       </div>
     ))}
+
+    {/* Pagination */}
+    {totalPages > 1 && (
+      <div style={{ marginTop: "20px", display: "flex", gap: "10px", alignItems: "center" }}>
+        <button
+          onClick={() => setPage((p) => Math.max(1, p - 1))}
+          disabled={page === 1}
+          style={{ padding: "8px 15px" }}
+        >
+          Previous
+        </button>
+        <span>
+          Page {page} of {totalPages}
+        </span>
+        <button
+          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+          disabled={page === totalPages}
+          style={{ padding: "8px 15px" }}
+        >
+          Next
+        </button>
+      </div>
+    )}
   </div>
 );
 

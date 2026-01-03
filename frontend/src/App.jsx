@@ -3,7 +3,6 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import Missions from "./pages/Missions";
 import Drones from "./pages/Drones";
-<Route path="/drones" element={<Drones />} />
 import Analytics from "./pages/Analytics";
 
 function App() {

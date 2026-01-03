@@ -5,14 +5,43 @@ const runMission = require("../services/missionRunner");
 
 const router = express.Router();
 
-// GET all missions
+// GET all missions with pagination and filtering
 router.get("/", async (req, res) => {
-  const missions = await prisma.mission.findMany({
-    include: { drone: true },
-    orderBy: { createdAt: "desc" },
-  });
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const status = req.query.status; // Optional filter by status
+    const skip = (page - 1) * limit;
 
-  res.json(missions);
+    const where = {};
+    if (status) {
+      where.status = status;
+    }
+
+    const [missions, total] = await Promise.all([
+      prisma.mission.findMany({
+        where,
+        include: { drone: true },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+      prisma.mission.count({ where }),
+    ]);
+
+    res.json({
+      missions,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching missions:", error);
+    res.status(500).json({ error: "Failed to fetch missions" });
+  }
 });
 
 // CREATE mission
@@ -22,6 +51,35 @@ router.post("/", async (req, res) => {
 
   if (!name || !droneId || !areaType || !altitude || !overlapPercent || !waypoints?.length) {
     return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  // Validate waypoints
+  if (waypoints.length < 2) {
+    return res.status(400).json({ error: "At least 2 waypoints are required" });
+  }
+
+  // Validate waypoint data
+  for (const wp of waypoints) {
+    if (typeof wp.latitude !== "number" || typeof wp.longitude !== "number") {
+      return res.status(400).json({ error: "Waypoints must have valid latitude and longitude" });
+    }
+    if (wp.latitude < -90 || wp.latitude > 90) {
+      return res.status(400).json({ error: `Invalid latitude: ${wp.latitude}. Must be between -90 and 90` });
+    }
+    if (wp.longitude < -180 || wp.longitude > 180) {
+      return res.status(400).json({ error: `Invalid longitude: ${wp.longitude}. Must be between -180 and 180` });
+    }
+    if (typeof wp.sequence !== "number" || wp.sequence < 1) {
+      return res.status(400).json({ error: "Waypoints must have valid sequence numbers starting from 1" });
+    }
+  }
+
+  // Validate altitude and overlap
+  if (altitude < 1 || altitude > 500) {
+    return res.status(400).json({ error: "Altitude must be between 1 and 500 meters" });
+  }
+  if (overlapPercent < 0 || overlapPercent > 100) {
+    return res.status(400).json({ error: "Overlap percentage must be between 0 and 100" });
   }
 
   const drone = await prisma.drone.findUnique({ where: { id: droneId } });
@@ -43,7 +101,9 @@ router.post("/", async (req, res) => {
 
   await prisma.waypoint.createMany({
     data: waypoints.map((wp) => ({
-      ...wp,
+      latitude: wp.latitude,
+      longitude: wp.longitude,
+      sequence: wp.sequence,
       missionId: mission.id,
     })),
   });
@@ -79,6 +139,16 @@ router.post("/:id/start", async (req, res) => {
 router.post("/:id/pause", async (req, res) => {
   const missionId = Number(req.params.id);
 
+  // Check current mission status to prevent race conditions
+  const mission = await prisma.mission.findUnique({ where: { id: missionId } });
+  if (!mission) {
+    return res.status(404).json({ error: "Mission not found" });
+  }
+  if (mission.status !== "RUNNING") {
+    return res.status(400).json({ error: `Mission cannot be paused. Current status: ${mission.status}` });
+  }
+
+  // Atomic operation: clear timer and update DB
   if (runningMissions[missionId]) {
     clearInterval(runningMissions[missionId]);
     delete runningMissions[missionId];
@@ -88,11 +158,8 @@ router.post("/:id/pause", async (req, res) => {
     where: { id: missionId },
     data: { status: "PAUSED" },
   });
-    const mission = await prisma.mission.findUnique({
-    where: { id: missionId },
-  });
 
-    req.io.emit("mission_update", {
+  req.io.emit("mission_update", {
     missionId,
     status: "PAUSED",
     progress: mission.progressPercent,
@@ -107,17 +174,28 @@ router.post("/:id/resume", async (req, res) => {
   const missionId = Number(req.params.id);
 
   const mission = await prisma.mission.findUnique({ where: { id: missionId } });
-  if (!mission || mission.status !== "PAUSED") {
-    return res.status(400).json({ error: "Mission cannot be resumed" });
+  if (!mission) {
+    return res.status(404).json({ error: "Mission not found" });
+  }
+  if (mission.status !== "PAUSED") {
+    return res.status(400).json({ error: `Mission cannot be resumed. Current status: ${mission.status}` });
+  }
+
+  // Ensure no timer exists before creating new one (race condition protection)
+  if (runningMissions[missionId]) {
+    clearInterval(runningMissions[missionId]);
+    delete runningMissions[missionId];
   }
 
   await prisma.mission.update({
     where: { id: missionId },
     data: { status: "RUNNING" },
   });
-  //console.log("REQ.IO =", req.io);
+
+  // Start mission runner (this will create the timer)
   runMission(req.io, missionId, mission.droneId, mission.progressPercent);
-    req.io.emit("mission_update", {
+
+  req.io.emit("mission_update", {
     missionId,
     status: "RUNNING",
   });
@@ -129,6 +207,11 @@ router.post("/:id/resume", async (req, res) => {
 router.post("/:id/abort", async (req, res) => {
   const missionId = Number(req.params.id);
 
+  const mission = await prisma.mission.findUnique({ where: { id: missionId } });
+  if (!mission) {
+    return res.status(404).json({ error: "Mission not found" });
+  }
+
   if (runningMissions[missionId]) {
     clearInterval(runningMissions[missionId]);
     delete runningMissions[missionId];
@@ -138,10 +221,23 @@ router.post("/:id/abort", async (req, res) => {
     where: { id: missionId },
     data: { status: "ABORTED", endTime: new Date() },
   });
+
+  // Free the drone when mission is aborted
+  await prisma.drone.update({
+    where: { id: mission.droneId },
+    data: { status: "AVAILABLE" },
+  });
+
   req.io.emit("mission_update", {
     missionId,
     status: "ABORTED",
   });
+
+  req.io.emit("drone_update", {
+    id: mission.droneId,
+    status: "AVAILABLE",
+  });
+
   console.log(`Mission ${missionId} aborted`);
   res.json({ message: "Mission aborted" });
 });

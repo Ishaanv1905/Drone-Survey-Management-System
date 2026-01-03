@@ -6,31 +6,51 @@ const router = express.Router();
 // GET analytics summary
 router.get("/", async (req, res) => {
   try {
-    // Only completed missions count for analytics
-    const completedMissions = await prisma.mission.findMany({
-      where: { status: "COMPLETED" },
+    // Get all missions grouped by status
+    const allMissions = await prisma.mission.findMany({
       include: {
         drone: true,
         report: true,
       },
     });
 
+    // Only completed missions count for summary metrics
+    const completedMissions = allMissions.filter((m) => m.status === "COMPLETED");
+
     const totalMissions = completedMissions.length;
 
     const totalDistance = completedMissions.reduce(
-      (sum, m) => sum + (m.surveyReport?.distanceMeters || 0),
+      (sum, m) => sum + (m.report?.distanceMeters || 0),
       0
     );
 
     const totalArea = completedMissions.reduce(
-      (sum, m) => sum + (m.surveyReport?.areaCovered || 0),
+      (sum, m) => sum + (m.report?.areaCovered || 0),
       0
     );
 
     const totalDuration = completedMissions.reduce(
-      (sum, m) => sum + (m.surveyReport?.durationSeconds || 0),
+      (sum, m) => sum + (m.report?.durationSeconds || 0),
       0
     );
+
+    // Group missions by status
+    const missionsByStatus = {
+      PLANNED: allMissions.filter((m) => m.status === "PLANNED"),
+      RUNNING: allMissions.filter((m) => m.status === "RUNNING"),
+      PAUSED: allMissions.filter((m) => m.status === "PAUSED"),
+      COMPLETED: completedMissions,
+      ABORTED: allMissions.filter((m) => m.status === "ABORTED"),
+    };
+
+    // Calculate statistics
+    const statusCounts = {
+      PLANNED: missionsByStatus.PLANNED.length,
+      RUNNING: missionsByStatus.RUNNING.length,
+      PAUSED: missionsByStatus.PAUSED.length,
+      COMPLETED: missionsByStatus.COMPLETED.length,
+      ABORTED: missionsByStatus.ABORTED.length,
+    };
 
     res.json({
       summary: {
@@ -38,8 +58,10 @@ router.get("/", async (req, res) => {
         totalDistance,
         totalArea,
         totalDuration,
+        statusCounts,
       },
-      missions: completedMissions,
+      missionsByStatus,
+      allMissions,
     });
   } catch (err) {
     console.error(err);
