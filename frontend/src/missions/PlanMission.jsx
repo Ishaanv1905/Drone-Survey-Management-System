@@ -11,62 +11,96 @@ function PlanMission() {
     { latitude: "", longitude: "", sequence: 1 },
   ]);
 
-  // Fetch drones for dropdown
+  const [errors, setErrors] = useState({});
+  const [successMessage, setSuccessMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  // Fetch drones
   useEffect(() => {
     fetch("http://localhost:3000/api/drones")
       .then((res) => res.json())
-      .then((data) => setDrones(data));
+      .then((data) => setDrones(data.drones || data || []))
+      .catch(() => setDrones([]));
   }, []);
 
   const addWaypoint = () => {
-    setWaypoints([
-      ...waypoints,
-      { latitude: "", longitude: "", sequence: waypoints.length + 1 },
+    setSuccessMessage("");
+    setWaypoints((prev) => [
+      ...prev,
+      { latitude: "", longitude: "", sequence: prev.length + 1 },
     ]);
   };
 
   const removeWaypoint = (index) => {
-    const newWaypoints = waypoints.filter((_, i) => i !== index);
-    // Re-sequence waypoints
-    const resequenced = newWaypoints.map((wp, i) => ({
-      ...wp,
-      sequence: i + 1,
-    }));
-    setWaypoints(resequenced);
+    setSuccessMessage("");
+    if (waypoints.length <= 1) return;
+
+    const updated = waypoints
+      .filter((_, i) => i !== index)
+      .map((wp, i) => ({ ...wp, sequence: i + 1 }));
+
+    setWaypoints(updated);
   };
 
   const updateWaypoint = (index, field, value) => {
-    const newWaypoints = [...waypoints];
-    newWaypoints[index] = { ...newWaypoints[index], [field]: value };
-    setWaypoints(newWaypoints);
+    setSuccessMessage("");
+    setWaypoints((prev) => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], [field]: value };
+      return copy;
+    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSuccessMessage("");
 
-    // Validate waypoints
+    const newErrors = {};
+
+    if (!name.trim()) {
+      newErrors.name = "Mission name is required";
+    }
+
+    if (!droneId) {
+      newErrors.droneId = "Please select a drone";
+    }
+
+    if (altitude <= 0 || altitude > 500) {
+      newErrors.altitude = "Altitude must be between 1 and 500 meters";
+    }
+
+    if (overlapPercent < 0 || overlapPercent > 100) {
+      newErrors.overlapPercent = "Overlap must be between 0 and 100%";
+    }
+
     const validWaypoints = waypoints.filter(
       (wp) => wp.latitude && wp.longitude
     );
 
     if (validWaypoints.length < 2) {
-      alert("Please add at least 2 waypoints");
-      return;
+      newErrors.waypoints = "At least 2 valid waypoints are required";
     }
 
-    // Validate latitude/longitude ranges
     for (const wp of validWaypoints) {
       const lat = parseFloat(wp.latitude);
       const lng = parseFloat(wp.longitude);
+
       if (isNaN(lat) || lat < -90 || lat > 90) {
-        alert(`Invalid latitude: ${wp.latitude}. Must be between -90 and 90`);
-        return;
+        newErrors.waypoints = "Latitude must be between -90 and 90";
       }
+
       if (isNaN(lng) || lng < -180 || lng > 180) {
-        alert(`Invalid longitude: ${wp.longitude}. Must be between -180 and 180`);
-        return;
+        newErrors.waypoints = "Longitude must be between -180 and 180";
       }
     }
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return;
+    }
+
+    setErrors({});
+    setSubmitting(true);
 
     const missionData = {
       name,
@@ -74,10 +108,10 @@ function PlanMission() {
       areaType,
       altitude: Number(altitude),
       overlapPercent: Number(overlapPercent),
-      waypoints: validWaypoints.map((wp) => ({
+      waypoints: validWaypoints.map((wp, i) => ({
         latitude: parseFloat(wp.latitude),
         longitude: parseFloat(wp.longitude),
-        sequence: wp.sequence,
+        sequence: i + 1,
       })),
     };
 
@@ -88,18 +122,19 @@ function PlanMission() {
         body: JSON.stringify(missionData),
       });
 
-      const data = await res.json();
-
-      if (res.ok) {
-        alert("Mission created successfully!");
-        setName("");
-        setWaypoints([{ latitude: "", longitude: "", sequence: 1 }]);
-      } else {
-        alert(`Failed to create mission: ${data.error || "Unknown error"}`);
+      if (!res.ok) {
+        setErrors({ submit: "Failed to create mission" });
+        return;
       }
-    } catch (error) {
-      console.error("Error creating mission:", error);
-      alert("Failed to create mission. Please check your connection.");
+
+      setSuccessMessage("Mission planned successfully!");
+      setName("");
+      setDroneId("");
+      setWaypoints([{ latitude: "", longitude: "", sequence: 1 }]);
+    } catch {
+      setErrors({ submit: "Network error. Please try again." });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -107,23 +142,48 @@ function PlanMission() {
     <div>
       <h3>Plan New Mission</h3>
 
+      {successMessage && (
+        <div
+          style={{
+            background: "#e6f4ea",
+            color: "#1e4620",
+            padding: "10px",
+            borderRadius: "4px",
+            marginBottom: "15px",
+          }}
+        >
+          {successMessage}
+        </div>
+      )}
+
+      {Object.keys(errors).length > 0 && (
+        <div
+          style={{
+            background: "#fdecea",
+            color: "#b71c1c",
+            padding: "10px",
+            borderRadius: "4px",
+            marginBottom: "15px",
+          }}
+        >
+          Please fix the errors below.
+        </div>
+      )}
+
       <form onSubmit={handleSubmit}>
         <div>
           <label>Mission Name:</label><br />
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+          {errors.name && (
+            <div style={{ color: "red", fontSize: "12px" }}>
+              {errors.name}
+            </div>
+          )}
         </div>
 
         <div>
           <label>Select Drone:</label><br />
-          <select
-            value={droneId}
-            onChange={(e) => setDroneId(e.target.value)}
-            required
-          >
+          <select value={droneId} onChange={(e) => setDroneId(e.target.value)}>
             <option value="">-- Select Drone --</option>
             {drones.map((drone) => (
               <option key={drone.id} value={drone.id}>
@@ -131,24 +191,39 @@ function PlanMission() {
               </option>
             ))}
           </select>
+          {errors.droneId && (
+            <div style={{ color: "red", fontSize: "12px" }}>
+              {errors.droneId}
+            </div>
+          )}
         </div>
 
         <div>
           <label>Flight Altitude (m):</label><br />
           <input
             type="number"
-            value={altitude}
-            onChange={(e) => setAltitude(e.target.value)}
+            value={altitude || ""}
+            onChange={(e) => setAltitude(Number(e.target.value))}
           />
+          {errors.altitude && (
+            <div style={{ color: "red", fontSize: "12px" }}>
+              {errors.altitude}
+            </div>
+          )}
         </div>
 
         <div>
           <label>Overlap Percentage:</label><br />
           <input
             type="number"
-            value={overlapPercent}
-            onChange={(e) => setOverlapPercent(e.target.value)}
+            value={overlapPercent || ""}
+            onChange={(e) => setOverlapPercent(Number(e.target.value))}
           />
+          {errors.overlapPercent && (
+            <div style={{ color: "red", fontSize: "12px" }}>
+              {errors.overlapPercent}
+            </div>
+          )}
         </div>
 
         <div>
@@ -167,6 +242,13 @@ function PlanMission() {
           <label>
             <strong>Waypoints (minimum 2 required):</strong>
           </label>
+
+          {errors.waypoints && (
+            <div style={{ color: "red", fontSize: "12px" }}>
+              {errors.waypoints}
+            </div>
+          )}
+
           {waypoints.map((wp, index) => (
             <div
               key={index}
@@ -183,29 +265,29 @@ function PlanMission() {
                   <input
                     type="number"
                     step="any"
-                    value={wp.latitude}
+                    value={wp.latitude || ""}
                     onChange={(e) =>
                       updateWaypoint(index, "latitude", e.target.value)
                     }
                     placeholder="e.g., 12.9716"
-                    required
                     style={{ width: "150px", marginLeft: "5px" }}
                   />
                 </div>
+
                 <div>
                   <label>Longitude:</label>
                   <input
                     type="number"
                     step="any"
-                    value={wp.longitude}
+                    value={wp.longitude || ""}
                     onChange={(e) =>
                       updateWaypoint(index, "longitude", e.target.value)
                     }
                     placeholder="e.g., 77.5946"
-                    required
                     style={{ width: "150px", marginLeft: "5px" }}
                   />
                 </div>
+
                 <div>
                   <label>Sequence:</label>
                   <input
@@ -215,6 +297,7 @@ function PlanMission() {
                     style={{ width: "60px", marginLeft: "5px" }}
                   />
                 </div>
+
                 {waypoints.length > 1 && (
                   <button
                     type="button"
@@ -234,6 +317,7 @@ function PlanMission() {
               </div>
             </div>
           ))}
+
           <button
             type="button"
             onClick={addWaypoint}
@@ -251,8 +335,16 @@ function PlanMission() {
           </button>
         </div>
 
+        {errors.submit && (
+          <div style={{ color: "red", marginTop: "10px" }}>
+            {errors.submit}
+          </div>
+        )}
+
         <br />
-        <button type="submit">Create Mission</button>
+        <button type="submit" disabled={submitting}>
+          {submitting ? "Creating..." : "Create Mission"}
+        </button>
       </form>
     </div>
   );

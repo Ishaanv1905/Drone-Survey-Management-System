@@ -4,7 +4,7 @@ import Navbar from "./components/Navbar";
 import Missions from "./pages/Missions";
 import Drones from "./pages/Drones";
 import Analytics from "./pages/Analytics";
-
+<Route path="/drones" element={<Drones />} />
 function App() {
   return (
     <div>
