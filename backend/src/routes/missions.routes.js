@@ -44,6 +44,43 @@ router.get("/", async (req, res) => {
   }
 });
 
+// GET single mission with full details including waypoints
+// NOTE: This route must come before POST /:id/* routes to avoid conflicts
+router.get("/:id", async (req, res) => {
+  try {
+    const missionId = Number(req.params.id);
+    
+    // Validate missionId
+    if (isNaN(missionId) || missionId <= 0) {
+      return res.status(400).json({ error: "Invalid mission ID" });
+    }
+
+    console.log(`Fetching mission details for ID: ${missionId}`);
+
+    const mission = await prisma.mission.findUnique({
+      where: { id: missionId },
+      include: {
+        drone: true,
+        waypoints: {
+          orderBy: { sequence: "asc" },
+        },
+        report: true,
+      },
+    });
+
+    if (!mission) {
+      console.log(`Mission ${missionId} not found`);
+      return res.status(404).json({ error: "Mission not found" });
+    }
+
+    console.log(`Mission ${missionId} found with ${mission.waypoints?.length || 0} waypoints`);
+    res.json(mission);
+  } catch (error) {
+    console.error("Error fetching mission details:", error);
+    res.status(500).json({ error: "Failed to fetch mission details", details: error.message });
+  }
+});
+
 // CREATE mission
 router.post("/", async (req, res) => {
   const { name, droneId, areaType, altitude, overlapPercent, waypoints } =

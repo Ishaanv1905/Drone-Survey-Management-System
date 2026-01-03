@@ -1,4 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMapEvents } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+
+// Fix for default marker icons in React-Leaflet
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
+  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
+  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+});
 
 function PlanMission() {
   const [name, setName] = useState("");
@@ -14,6 +25,8 @@ function PlanMission() {
   const [errors, setErrors] = useState({});
   const [successMessage, setSuccessMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [mapCenter, setMapCenter] = useState([12.9716, 77.5946]); // Default: Bangalore
+  const [mapZoom, setMapZoom] = useState(13);
 
   // Fetch drones
   useEffect(() => {
@@ -47,6 +60,41 @@ function PlanMission() {
     setWaypoints((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], [field]: value };
+      
+      // If updating lat/lng and both are valid, center map on first valid waypoint
+      if ((field === "latitude" || field === "longitude") && copy[index].latitude && copy[index].longitude) {
+        const lat = parseFloat(copy[index].latitude);
+        const lng = parseFloat(copy[index].longitude);
+        if (!isNaN(lat) && !isNaN(lng)) {
+          setMapCenter([lat, lng]);
+        }
+      }
+      
+      return copy;
+    });
+  };
+
+  // Add waypoint from map click
+  const addWaypointFromMap = (lat, lng) => {
+    setSuccessMessage("");
+    const newSequence = waypoints.length + 1;
+    setWaypoints((prev) => [
+      ...prev,
+      { latitude: lat.toString(), longitude: lng.toString(), sequence: newSequence },
+    ]);
+    setMapCenter([lat, lng]);
+  };
+
+  // Update waypoint position from dragged marker
+  const updateWaypointPosition = (index, lat, lng) => {
+    setSuccessMessage("");
+    setWaypoints((prev) => {
+      const copy = [...prev];
+      copy[index] = {
+        ...copy[index],
+        latitude: lat.toString(),
+        longitude: lng.toString(),
+      };
       return copy;
     });
   };
@@ -131,6 +179,7 @@ function PlanMission() {
       setName("");
       setDroneId("");
       setWaypoints([{ latitude: "", longitude: "", sequence: 1 }]);
+      setMapCenter([12.9716, 77.5946]); // Reset map center
     } catch {
       setErrors({ submit: "Network error. Please try again." });
     } finally {
@@ -242,12 +291,82 @@ function PlanMission() {
           <label>
             <strong>Waypoints (minimum 2 required):</strong>
           </label>
+          <p style={{ fontSize: "12px", color: "#666", marginTop: "5px" }}>
+            Click on the map below to add waypoints, or enter coordinates manually
+          </p>
 
           {errors.waypoints && (
-            <div style={{ color: "red", fontSize: "12px" }}>
+            <div style={{ color: "red", fontSize: "12px", marginTop: "5px" }}>
               {errors.waypoints}
             </div>
           )}
+
+          {/* Interactive Map */}
+          <div style={{ marginTop: "15px", marginBottom: "20px" }}>
+            <div style={{ border: "2px solid #ddd", borderRadius: "8px", overflow: "hidden" }}>
+              <MapContainer
+                center={mapCenter}
+                zoom={mapZoom}
+                style={{ height: "400px", width: "100%" }}
+                scrollWheelZoom={true}
+              >
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+                
+                {/* Map click handler */}
+                <MapClickHandler onMapClick={addWaypointFromMap} />
+                
+                {/* Waypoint markers */}
+                {waypoints.map((wp, index) => {
+                  if (!wp.latitude || !wp.longitude) return null;
+                  
+                  const lat = parseFloat(wp.latitude);
+                  const lng = parseFloat(wp.longitude);
+                  if (isNaN(lat) || isNaN(lng)) return null;
+                  
+                  return (
+                    <Marker
+                      key={`${index}-${lat}-${lng}`}
+                      position={[lat, lng]}
+                      draggable={true}
+                      eventHandlers={{
+                        dragend: (e) => {
+                          const marker = e.target;
+                          const position = marker.getLatLng();
+                          updateWaypointPosition(index, position.lat, position.lng);
+                        },
+                      }}
+                    >
+                      <Popup>
+                        Waypoint {wp.sequence || index + 1}
+                        <br />
+                        Lat: {lat.toFixed(6)}, Lng: {lng.toFixed(6)}
+                      </Popup>
+                    </Marker>
+                  );
+                })}
+                
+                {/* Flight path polyline */}
+                {waypoints.filter((wp) => wp.latitude && wp.longitude).length >= 2 && (
+                  <Polyline
+                    positions={waypoints
+                      .filter((wp) => wp.latitude && wp.longitude)
+                      .map((wp) => {
+                        const lat = parseFloat(wp.latitude);
+                        const lng = parseFloat(wp.longitude);
+                        return !isNaN(lat) && !isNaN(lng) ? [lat, lng] : null;
+                      })
+                      .filter((pos) => pos !== null)}
+                    color="#2563eb"
+                    weight={3}
+                    opacity={0.7}
+                  />
+                )}
+              </MapContainer>
+            </div>
+          </div>
 
           {waypoints.map((wp, index) => (
             <div
@@ -348,6 +467,17 @@ function PlanMission() {
       </form>
     </div>
   );
+}
+
+// Component to handle map clicks
+function MapClickHandler({ onMapClick }) {
+  useMapEvents({
+    click: (e) => {
+      const { lat, lng } = e.latlng;
+      onMapClick(lat, lng);
+    },
+  });
+  return null;
 }
 
 export default PlanMission;

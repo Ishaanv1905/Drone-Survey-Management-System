@@ -1,5 +1,16 @@
 import { useEffect, useState } from "react";
 import socket from "../socket";
+import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+
+// Fix for default marker icons in React-Leaflet
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
+  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
+  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+});
 
 function ViewMissions() {
   const [missions, setMissions] = useState([]);
@@ -7,6 +18,8 @@ function ViewMissions() {
   const [limit] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
+  const [expandedMission, setExpandedMission] = useState(null);
+  const [missionDetails, setMissionDetails] = useState({});
 
   // 1️⃣ Fetch missions initially
   useEffect(() => {
@@ -50,6 +63,73 @@ function ViewMissions() {
       socket.off("mission_update");
     };
   }, []);
+
+  // Fetch full mission details when expanded
+  const fetchMissionDetails = async (missionId) => {
+    if (missionDetails[missionId]) {
+      return; // Already fetched
+    }
+
+    try {
+      console.log(`Fetching mission details for ID: ${missionId}`);
+      const res = await fetch(`http://localhost:3000/api/missions/${missionId}`);
+      
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
+        console.error(`Failed to fetch mission ${missionId}:`, res.status, errorData);
+        setMissionDetails((prev) => ({
+          ...prev,
+          [missionId]: { error: errorData.error || "Failed to load mission details" },
+        }));
+        return;
+      }
+
+      const details = await res.json();
+      console.log(`Mission ${missionId} details loaded:`, details);
+      setMissionDetails((prev) => ({
+        ...prev,
+        [missionId]: details,
+      }));
+    } catch (err) {
+      console.error("Error fetching mission details:", err);
+      setMissionDetails((prev) => ({
+        ...prev,
+        [missionId]: { error: "Network error. Please check your connection." },
+      }));
+    }
+  };
+
+  // Toggle mission expansion
+  const toggleExpand = (missionId) => {
+    if (expandedMission === missionId) {
+      setExpandedMission(null);
+    } else {
+      setExpandedMission(missionId);
+      fetchMissionDetails(missionId);
+    }
+  };
+
+  // Calculate estimated time remaining
+  const calculateETA = (mission) => {
+    if (mission.status !== "RUNNING" || !mission.startTime || !mission.progressPercent) {
+      return null;
+    }
+
+    const elapsed = (new Date() - new Date(mission.startTime)) / 1000; // seconds
+    const progress = mission.progressPercent;
+    
+    if (progress === 0) return null;
+    
+    const totalEstimated = (elapsed / progress) * 100;
+    const remaining = totalEstimated - elapsed;
+    
+    if (remaining < 0) return "Less than 1 minute";
+    
+    const minutes = Math.floor(remaining / 60);
+    const seconds = Math.floor(remaining % 60);
+    
+    return `${minutes}m ${seconds}s`;
+  };
 
   // 3️⃣ Handle mission control actions
   const handleAction = async (missionId, action) => {
@@ -118,72 +198,385 @@ function ViewMissions() {
 
       {missions.length === 0 && <p>No missions found.</p>}
 
-      {missions.map((mission) => (
-        <div
-          key={mission.id}
-          style={{
-            border: "1px solid #ccc",
-            borderRadius: "6px",
-            padding: "15px",
-            marginBottom: "15px",
-          }}
-        >
-          <h4>{mission.name}</h4>
+      {missions.map((mission) => {
+        const isExpanded = expandedMission === mission.id;
+        const details = missionDetails[mission.id];
+        const waypoints = details?.waypoints || [];
+        const eta = calculateETA(mission);
 
-          <p>
-            <strong>Drone:</strong> {mission.drone?.name}
-          </p>
+        // Calculate map center from waypoints or use default
+        const getMapCenter = () => {
+          if (waypoints.length > 0) {
+            const avgLat = waypoints.reduce((sum, wp) => sum + wp.latitude, 0) / waypoints.length;
+            const avgLng = waypoints.reduce((sum, wp) => sum + wp.longitude, 0) / waypoints.length;
+            return [avgLat, avgLng];
+          }
+          return [12.9716, 77.5946]; // Default center
+        };
 
-          <p>
-            <strong>Status:</strong> {mission.status}
-          </p>
-
-          {/* Progress bar */}
-          <div style={{ width: "300px", background: "#ddd" }}>
+        return (
+          <div
+            key={mission.id}
+            style={{
+              border: "1px solid #ccc",
+              borderRadius: "6px",
+              padding: "15px",
+              marginBottom: "15px",
+              background: isExpanded ? "#f9f9f9" : "#fff",
+              transition: "all 0.3s ease",
+            }}
+          >
+            {/* Mission Header */}
             <div
               style={{
-                width: `${mission.progressPercent || 0}%`,
-                background: "green",
-                color: "white",
-                padding: "2px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                cursor: "pointer",
               }}
+              onClick={() => toggleExpand(mission.id)}
             >
-              {mission.progressPercent || 0}%
-            </div>
-          </div>
-
-          {/* Control buttons */}
-          <div style={{ marginTop: "10px" }}>
-            {mission.status === "PLANNED" && (
-              <button onClick={() => handleAction(mission.id, "start")}>
-                Start
+              <div style={{ flex: 1 }}>
+                <h4 style={{ margin: "0 0 10px 0" }}>{mission.name}</h4>
+                <div style={{ display: "flex", gap: "20px", fontSize: "14px" }}>
+                  <span>
+                    <strong>Drone:</strong> {mission.drone?.name}
+                  </span>
+                  <span>
+                    <strong>Status:</strong>{" "}
+                    <span
+                      style={{
+                        padding: "2px 8px",
+                        borderRadius: "4px",
+                        background:
+                          mission.status === "RUNNING"
+                            ? "#d4edda"
+                            : mission.status === "COMPLETED"
+                            ? "#d1ecf1"
+                            : mission.status === "ABORTED"
+                            ? "#f8d7da"
+                            : "#fff3cd",
+                        color: "#333",
+                      }}
+                    >
+                      {mission.status}
+                    </span>
+                  </span>
+                  {eta && (
+                    <span>
+                      <strong>ETA:</strong> {eta}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleExpand(mission.id);
+                }}
+                style={{
+                  padding: "5px 15px",
+                  background: isExpanded ? "#dc3545" : "#2563eb",
+                  color: "white",
+                  border: "none",
+                  borderRadius: "4px",
+                  cursor: "pointer",
+                }}
+              >
+                {isExpanded ? "Collapse" : "View Details"}
               </button>
-            )}
+            </div>
 
-            {mission.status === "RUNNING" && (
-              <>
-                <button onClick={() => handleAction(mission.id, "pause")}>
-                  Pause
-                </button>
-                <button onClick={() => handleAction(mission.id, "abort")}>
-                  Abort
-                </button>
-              </>
-            )}
+            {/* Progress bar */}
+            <div style={{ marginTop: "10px", width: "100%", maxWidth: "400px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "5px" }}>
+                <span>Progress</span>
+                <span>{mission.progressPercent || 0}%</span>
+              </div>
+              <div style={{ width: "100%", background: "#ddd", borderRadius: "4px", overflow: "hidden" }}>
+                <div
+                  style={{
+                    width: `${mission.progressPercent || 0}%`,
+                    background: mission.status === "COMPLETED" ? "#28a745" : "#2563eb",
+                    color: "white",
+                    padding: "4px",
+                    textAlign: "center",
+                    fontSize: "12px",
+                    transition: "width 0.3s ease",
+                  }}
+                >
+                  {mission.progressPercent || 0}%
+                </div>
+              </div>
+            </div>
 
-            {mission.status === "PAUSED" && (
-              <>
-                <button onClick={() => handleAction(mission.id, "resume")}>
-                  Resume
+            {/* Control buttons */}
+            <div style={{ marginTop: "10px", display: "flex", gap: "10px" }}>
+              {mission.status === "PLANNED" && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleAction(mission.id, "start");
+                  }}
+                  style={{
+                    padding: "6px 12px",
+                    background: "#28a745",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "4px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Start
                 </button>
-                <button onClick={() => handleAction(mission.id, "abort")}>
-                  Abort
-                </button>
-              </>
+              )}
+
+              {mission.status === "RUNNING" && (
+                <>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleAction(mission.id, "pause");
+                    }}
+                    style={{
+                      padding: "6px 12px",
+                      background: "#ffc107",
+                      color: "#333",
+                      border: "none",
+                      borderRadius: "4px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Pause
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleAction(mission.id, "abort");
+                    }}
+                    style={{
+                      padding: "6px 12px",
+                      background: "#dc3545",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "4px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Abort
+                  </button>
+                </>
+              )}
+
+              {mission.status === "PAUSED" && (
+                <>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleAction(mission.id, "resume");
+                    }}
+                    style={{
+                      padding: "6px 12px",
+                      background: "#28a745",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "4px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Resume
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleAction(mission.id, "abort");
+                    }}
+                    style={{
+                      padding: "6px 12px",
+                      background: "#dc3545",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "4px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Abort
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Expanded Details */}
+            {isExpanded && (
+              <div
+                style={{
+                  marginTop: "20px",
+                  paddingTop: "20px",
+                  borderTop: "2px solid #ddd",
+                  animation: "slideDown 0.3s ease",
+                }}
+              >
+                {details ? (
+                  details.error ? (
+                    <div style={{ padding: "20px", textAlign: "center", color: "#dc3545" }}>
+                      <strong>Error:</strong> {details.error}
+                    </div>
+                  ) : (
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+                    {/* Mission Details */}
+                    <div>
+                      <h5 style={{ marginTop: 0 }}>Mission Details</h5>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <div>
+                          <strong>Altitude:</strong> {details.altitude} m
+                        </div>
+                        <div>
+                          <strong>Overlap:</strong> {details.overlapPercent}%
+                        </div>
+                        <div>
+                          <strong>Pattern:</strong> {details.areaType}
+                        </div>
+                        <div>
+                          <strong>Waypoints:</strong> {waypoints.length}
+                        </div>
+                        {details.startTime && (
+                          <div>
+                            <strong>Start Time:</strong>{" "}
+                            {new Date(details.startTime).toLocaleString()}
+                          </div>
+                        )}
+                        {details.endTime && (
+                          <div>
+                            <strong>End Time:</strong>{" "}
+                            {new Date(details.endTime).toLocaleString()}
+                          </div>
+                        )}
+                        {details.startTime && details.endTime && (
+                          <div>
+                            <strong>Duration:</strong>{" "}
+                            {Math.round(
+                              (new Date(details.endTime) - new Date(details.startTime)) / 1000
+                            )}{" "}
+                            seconds
+                          </div>
+                        )}
+                        {details.report && (
+                          <>
+                            <div>
+                              <strong>Distance:</strong> {details.report.distanceMeters} m
+                            </div>
+                            <div>
+                              <strong>Area Covered:</strong> {details.report.areaCovered} sq m
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Map View */}
+                    <div>
+                      <h5 style={{ marginTop: 0 }}>Flight Path</h5>
+                      {waypoints.length > 0 ? (
+                        <div
+                          style={{
+                            border: "2px solid #ddd",
+                            borderRadius: "8px",
+                            overflow: "hidden",
+                            height: "300px",
+                          }}
+                        >
+                          <MapContainer
+                            center={getMapCenter()}
+                            zoom={13}
+                            style={{ height: "100%", width: "100%" }}
+                            scrollWheelZoom={true}
+                          >
+                            <TileLayer
+                              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                            />
+
+                            {/* Waypoint markers */}
+                            {waypoints.map((wp, idx) => {
+                              const isCompleted =
+                                mission.status === "RUNNING" &&
+                                mission.progressPercent &&
+                                idx < Math.floor((waypoints.length * mission.progressPercent) / 100);
+
+                              return (
+                                <Marker
+                                  key={wp.id}
+                                  position={[wp.latitude, wp.longitude]}
+                                >
+                                  <Popup>
+                                    Waypoint {wp.sequence}
+                                    <br />
+                                    {isCompleted ? "✓ Completed" : "Pending"}
+                                  </Popup>
+                                </Marker>
+                              );
+                            })}
+
+                            {/* Flight path polyline */}
+                            {waypoints.length >= 2 && (
+                              <>
+                                {/* Completed path (green) */}
+                                {mission.status === "RUNNING" && mission.progressPercent > 0 && (
+                                  <Polyline
+                                    positions={waypoints
+                                      .slice(
+                                        0,
+                                        Math.max(
+                                          1,
+                                          Math.floor(
+                                            (waypoints.length * mission.progressPercent) / 100
+                                          )
+                                        )
+                                      )
+                                      .map((wp) => [wp.latitude, wp.longitude])}
+                                    color="#28a745"
+                                    weight={3}
+                                    opacity={0.8}
+                                  />
+                                )}
+                                {/* Remaining path (blue) */}
+                                <Polyline
+                                  positions={waypoints.map((wp) => [wp.latitude, wp.longitude])}
+                                  color="#2563eb"
+                                  weight={2}
+                                  opacity={0.5}
+                                  dashArray="5, 5"
+                                />
+                              </>
+                            )}
+                          </MapContainer>
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            padding: "20px",
+                            textAlign: "center",
+                            color: "#666",
+                            border: "2px dashed #ddd",
+                            borderRadius: "8px",
+                          }}
+                        >
+                          No waypoints available
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  )
+                ) : (
+                  <div style={{ textAlign: "center", padding: "20px", color: "#666" }}>
+                    Loading mission details...
+                  </div>
+                )}
+              </div>
             )}
           </div>
-        </div>
-      ))}
+        );
+      })}
 
       {/* Pagination */}
       {totalPages > 1 && (
