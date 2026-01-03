@@ -3,6 +3,7 @@ const cors = require("cors");
 
 const droneRoutes = require("./routes/drones.routes");
 const missionRoutes = require("./routes/missions.routes");
+const analyticsRoutes = require("./routes/analytics.routes");
 
 const app = express();
 
@@ -23,5 +24,5 @@ app.get("/", (req, res) => {
 // routes
 app.use("/api/drones", droneRoutes);
 app.use("/api/missions", missionRoutes);
-
+app.use("/api/analytics", analyticsRoutes);
 module.exports = app;

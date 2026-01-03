@@ -36,7 +36,7 @@ router.patch("/:id/status", async (req, res) => {
     where: { id: droneId },
     data: { status },
   });
-
+  req.io.emit("drone_update", updatedDrone);
   res.json(updatedDrone);
 });
 

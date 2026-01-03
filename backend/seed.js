@@ -28,6 +28,20 @@ async function main() {
         latitude: 12.9721,
         longitude: 77.5951,
       },
+      {
+        name: "Drone-Delta",
+        status: "AVAILABLE",
+        batteryPercent: 98,
+        latitude: 14.5716,
+        longitude: 98.5946,
+      },
+      {
+        name: "Drone-Gamma",
+        status: "AVAILABLE",
+        batteryPercent: 98,
+        latitude: 98.5946,
+        longitude: 12.9721,
+      }
     ],
   });
 
