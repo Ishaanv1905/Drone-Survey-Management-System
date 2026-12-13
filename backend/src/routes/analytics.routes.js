@@ -37,18 +37,24 @@ router.get("/", async (req, res) => {
     // Group missions by status
     const missionsByStatus = {
       PLANNED: allMissions.filter((m) => m.status === "PLANNED"),
-      RUNNING: allMissions.filter((m) => m.status === "RUNNING"),
-      PAUSED: allMissions.filter((m) => m.status === "PAUSED"),
+      ARMED: allMissions.filter((m) => m.status === "ARMED"),
+      TAKEOFF: allMissions.filter((m) => m.status === "TAKEOFF"),
+      IN_PROGRESS: allMissions.filter((m) => m.status === "IN_PROGRESS"),
+      RETURNING: allMissions.filter((m) => m.status === "RETURNING"),
       COMPLETED: completedMissions,
+      FAILED: allMissions.filter((m) => m.status === "FAILED"),
       ABORTED: allMissions.filter((m) => m.status === "ABORTED"),
     };
 
     // Calculate statistics
     const statusCounts = {
       PLANNED: missionsByStatus.PLANNED.length,
-      RUNNING: missionsByStatus.RUNNING.length,
-      PAUSED: missionsByStatus.PAUSED.length,
+      ARMED: missionsByStatus.ARMED.length,
+      TAKEOFF: missionsByStatus.TAKEOFF.length,
+      IN_PROGRESS: missionsByStatus.IN_PROGRESS.length,
+      RETURNING: missionsByStatus.RETURNING.length,
       COMPLETED: missionsByStatus.COMPLETED.length,
+      FAILED: missionsByStatus.FAILED.length,
       ABORTED: missionsByStatus.ABORTED.length,
     };
 

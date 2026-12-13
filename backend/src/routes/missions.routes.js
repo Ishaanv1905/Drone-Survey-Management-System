@@ -1,7 +1,10 @@
 const express = require("express");
 const prisma = require("../prisma/client");
-const runningMissions = require("../utils/runningMissions");
-const runMission = require("../services/missionRunner");
+const {
+  runMission,
+  abortMission,
+  clearMissionRuntime,
+} = require("../services/missionRunner");
 
 const router = express.Router();
 
@@ -81,6 +84,26 @@ router.get("/:id", async (req, res) => {
   }
 });
 
+// GET mission logs
+router.get("/:id/logs", async (req, res) => {
+  try {
+    const missionId = Number(req.params.id);
+    if (Number.isNaN(missionId) || missionId <= 0) {
+      return res.status(400).json({ error: "Invalid mission ID" });
+    }
+
+    const logs = await prisma.missionLog.findMany({
+      where: { missionId },
+      orderBy: { createdAt: "asc" },
+    });
+
+    res.json(logs);
+  } catch (error) {
+    console.error("Error fetching mission logs:", error);
+    res.status(500).json({ error: "Failed to fetch mission logs" });
+  }
+});
+
 // CREATE mission
 router.post("/", async (req, res) => {
   const { name, droneId, areaType, altitude, overlapPercent, waypoints } =
@@ -150,6 +173,15 @@ router.post("/", async (req, res) => {
     data: { status: "IN_MISSION" },
   });
 
+  await prisma.missionLog.create({
+    data: {
+      missionId: mission.id,
+      fromStatus: null,
+      toStatus: "PLANNED",
+      message: "Mission planned",
+    },
+  });
+
   res.json({ message: "Mission created", missionId: mission.id });
 });
 
@@ -162,82 +194,28 @@ router.post("/:id/start", async (req, res) => {
     return res.status(400).json({ error: "Mission cannot be started" });
   }
 
-  await prisma.mission.update({
-    where: { id: missionId },
-    data: { status: "RUNNING", startTime: new Date() },
+  runMission(req.io, missionId, mission.droneId, {
+    startFromStatus: "PLANNED",
+    startProgress: mission.progressPercent,
   });
-  //console.log("REQ.IO =", req.io);
-  runMission(req.io, missionId, mission.droneId, 0);
 
   res.json({ message: "Mission started" });
 });
 
 // PAUSE mission
 router.post("/:id/pause", async (req, res) => {
-  const missionId = Number(req.params.id);
-
-  // Check current mission status to prevent race conditions
-  const mission = await prisma.mission.findUnique({ where: { id: missionId } });
-  if (!mission) {
-    return res.status(404).json({ error: "Mission not found" });
-  }
-  if (mission.status !== "RUNNING") {
-    return res.status(400).json({ error: `Mission cannot be paused. Current status: ${mission.status}` });
-  }
-
-  // Atomic operation: clear timer and update DB
-  if (runningMissions[missionId]) {
-    clearInterval(runningMissions[missionId]);
-    delete runningMissions[missionId];
-  }
-
-  await prisma.mission.update({
-    where: { id: missionId },
-    data: { status: "PAUSED" },
+  // Explicitly disabled in upgraded lifecycle enum
+  return res.status(410).json({
+    error: "Pause is no longer supported in the upgraded mission lifecycle",
   });
-
-  req.io.emit("mission_update", {
-    missionId,
-    status: "PAUSED",
-    progress: mission.progressPercent,
-  });
-
-  console.log(`Mission ${missionId} paused`);
-  res.json({ message: "Mission paused" });
 });
 
 // RESUME mission
 router.post("/:id/resume", async (req, res) => {
-  const missionId = Number(req.params.id);
-
-  const mission = await prisma.mission.findUnique({ where: { id: missionId } });
-  if (!mission) {
-    return res.status(404).json({ error: "Mission not found" });
-  }
-  if (mission.status !== "PAUSED") {
-    return res.status(400).json({ error: `Mission cannot be resumed. Current status: ${mission.status}` });
-  }
-
-  // Ensure no timer exists before creating new one (race condition protection)
-  if (runningMissions[missionId]) {
-    clearInterval(runningMissions[missionId]);
-    delete runningMissions[missionId];
-  }
-
-  await prisma.mission.update({
-    where: { id: missionId },
-    data: { status: "RUNNING" },
+  // Explicitly disabled in upgraded lifecycle enum
+  return res.status(410).json({
+    error: "Resume is no longer supported in the upgraded mission lifecycle",
   });
-
-  // Start mission runner (this will create the timer)
-  runMission(req.io, missionId, mission.droneId, mission.progressPercent);
-
-  req.io.emit("mission_update", {
-    missionId,
-    status: "RUNNING",
-  });
-  console.log(`Mission ${missionId} resumed`);
-  res.json({ message: "Mission resumed" });
 });
 
 // ABORT mission
@@ -249,33 +227,15 @@ router.post("/:id/abort", async (req, res) => {
     return res.status(404).json({ error: "Mission not found" });
   }
 
-  if (runningMissions[missionId]) {
-    clearInterval(runningMissions[missionId]);
-    delete runningMissions[missionId];
-  }
-
-  await prisma.mission.update({
-    where: { id: missionId },
-    data: { status: "ABORTED", endTime: new Date() },
-  });
-
-  // Free the drone when mission is aborted
-  await prisma.drone.update({
-    where: { id: mission.droneId },
-    data: { status: "AVAILABLE" },
-  });
-
-  req.io.emit("mission_update", {
-    missionId,
-    status: "ABORTED",
-  });
+  await abortMission(req.io, missionId, "Mission aborted by user request");
+  clearMissionRuntime(missionId);
 
   req.io.emit("drone_update", {
     id: mission.droneId,
     status: "AVAILABLE",
   });
 
-  console.log(`Mission ${missionId} aborted`);
+  console.log(`Mission ${missionId} aborted via lifecycle engine`);
   res.json({ message: "Mission aborted" });
 });
 

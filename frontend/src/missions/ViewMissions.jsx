@@ -58,9 +58,34 @@ function ViewMissions() {
       );
     });
 
+    socket.on("drone_update", (updatedDrone) => {
+      setMissions((prevMissions) =>
+        prevMissions.map((mission) =>
+          mission.drone?.id === updatedDrone.id
+            ? { ...mission, drone: { ...mission.drone, ...updatedDrone } }
+            : mission
+        )
+      );
+
+      setMissionDetails((prev) => {
+        const next = { ...prev };
+        Object.keys(next).forEach((missionId) => {
+          const details = next[missionId];
+          if (details?.drone?.id === updatedDrone.id) {
+            next[missionId] = {
+              ...details,
+              drone: { ...details.drone, ...updatedDrone },
+            };
+          }
+        });
+        return next;
+      });
+    });
+
     // Cleanup listener when component unmounts
     return () => {
       socket.off("mission_update");
+      socket.off("drone_update");
     };
   }, []);
 
@@ -111,7 +136,7 @@ function ViewMissions() {
 
   // Calculate estimated time remaining
   const calculateETA = (mission) => {
-    if (mission.status !== "RUNNING" || !mission.startTime || !mission.progressPercent) {
+    if (mission.status !== "IN_PROGRESS" || !mission.startTime || !mission.progressPercent) {
       return null;
     }
 
@@ -138,20 +163,12 @@ function ViewMissions() {
     prevMissions.map((mission) => {
       if (mission.id !== missionId) return mission;
 
-      if (action === "pause") {
-        return { ...mission, status: "PAUSED" };
-      }
-
-      if (action === "resume") {
-        return { ...mission, status: "RUNNING" };
-      }
-
       if (action === "abort") {
         return { ...mission, status: "ABORTED" };
       }
 
       if (action === "start") {
-        return { ...mission, status: "RUNNING" };
+        return { ...mission, status: "ARMED" };
       }
 
       return mission;
@@ -188,9 +205,12 @@ function ViewMissions() {
           >
             <option value="">All</option>
             <option value="PLANNED">PLANNED</option>
-            <option value="RUNNING">RUNNING</option>
-            <option value="PAUSED">PAUSED</option>
+            <option value="ARMED">ARMED</option>
+            <option value="TAKEOFF">TAKEOFF</option>
+            <option value="IN_PROGRESS">IN_PROGRESS</option>
+            <option value="RETURNING">RETURNING</option>
             <option value="COMPLETED">COMPLETED</option>
+            <option value="FAILED">FAILED</option>
             <option value="ABORTED">ABORTED</option>
           </select>
         </label>
@@ -249,10 +269,12 @@ function ViewMissions() {
                         padding: "2px 8px",
                         borderRadius: "4px",
                         background:
-                          mission.status === "RUNNING"
+                          mission.status === "IN_PROGRESS"
                             ? "#d4edda"
                             : mission.status === "COMPLETED"
                             ? "#d1ecf1"
+                            : mission.status === "FAILED"
+                            ? "#f5c6cb"
                             : mission.status === "ABORTED"
                             ? "#f8d7da"
                             : "#fff3cd",
@@ -331,61 +353,11 @@ function ViewMissions() {
                 </button>
               )}
 
-              {mission.status === "RUNNING" && (
+              {(mission.status === "ARMED" ||
+                mission.status === "TAKEOFF" ||
+                mission.status === "IN_PROGRESS" ||
+                mission.status === "RETURNING") && (
                 <>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAction(mission.id, "pause");
-                    }}
-                    style={{
-                      padding: "6px 12px",
-                      background: "#ffc107",
-                      color: "#333",
-                      border: "none",
-                      borderRadius: "4px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Pause
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAction(mission.id, "abort");
-                    }}
-                    style={{
-                      padding: "6px 12px",
-                      background: "#dc3545",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "4px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Abort
-                  </button>
-                </>
-              )}
-
-              {mission.status === "PAUSED" && (
-                <>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleAction(mission.id, "resume");
-                    }}
-                    style={{
-                      padding: "6px 12px",
-                      background: "#28a745",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "4px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Resume
-                  </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -499,7 +471,7 @@ function ViewMissions() {
                             {/* Waypoint markers */}
                             {waypoints.map((wp, idx) => {
                               const isCompleted =
-                                mission.status === "RUNNING" &&
+                                mission.status === "IN_PROGRESS" &&
                                 mission.progressPercent &&
                                 idx < Math.floor((waypoints.length * mission.progressPercent) / 100);
 
@@ -521,7 +493,7 @@ function ViewMissions() {
                             {waypoints.length >= 2 && (
                               <>
                                 {/* Completed path (green) */}
-                                {mission.status === "RUNNING" && mission.progressPercent > 0 && (
+                                {mission.status === "IN_PROGRESS" && mission.progressPercent > 0 && (
                                   <Polyline
                                     positions={waypoints
                                       .slice(
@@ -549,6 +521,21 @@ function ViewMissions() {
                                 />
                               </>
                             )}
+
+                            {/* Live drone marker */}
+                            {details?.drone?.lat !== null &&
+                              details?.drone?.lat !== undefined &&
+                              details?.drone?.lng !== null &&
+                              details?.drone?.lng !== undefined && (
+                                <Marker position={[details.drone.lat, details.drone.lng]}>
+                                  <Popup>
+                                    {details.drone.name}
+                                    <br />
+                                    Telemetry: {details.drone.speed ?? 0} m/s,{" "}
+                                    {details.drone.altitude ?? 0} m
+                                  </Popup>
+                                </Marker>
+                              )}
                           </MapContainer>
                         </div>
                       ) : (

@@ -1,6 +1,6 @@
 const express = require("express");
 const prisma = require("../prisma/client");
-const runningMissions = require("../utils/runningMissions");
+const { abortMission } = require("../services/missionRunner");
 
 const router = express.Router();
 
@@ -42,6 +42,97 @@ router.get("/", async (req, res) => {
   }
 });
 
+// CREATE drone
+router.post("/", async (req, res) => {
+  try {
+    const {
+      name,
+      batteryPercent,
+      latitude,
+      longitude,
+      lat,
+      lng,
+      altitude,
+      speed,
+      signalStrength,
+    } = req.body;
+
+    if (!name || typeof name !== "string" || !name.trim()) {
+      return res.status(400).json({ error: "Drone name is required" });
+    }
+
+    const battery = Number(batteryPercent);
+    if (Number.isNaN(battery) || battery < 0 || battery > 100) {
+      return res.status(400).json({ error: "Battery percent must be between 0 and 100" });
+    }
+
+    const inputLat = lat ?? latitude;
+    const inputLng = lng ?? longitude;
+
+    let latValue = null;
+    let lngValue = null;
+    let altitudeValue = null;
+    let speedValue = null;
+    let signalValue = 100;
+
+    if (inputLat !== undefined && inputLat !== null && inputLat !== "") {
+      latValue = Number(inputLat);
+      if (Number.isNaN(latValue) || latValue < -90 || latValue > 90) {
+        return res.status(400).json({ error: "Latitude must be between -90 and 90" });
+      }
+    }
+
+    if (inputLng !== undefined && inputLng !== null && inputLng !== "") {
+      lngValue = Number(inputLng);
+      if (Number.isNaN(lngValue) || lngValue < -180 || lngValue > 180) {
+        return res.status(400).json({ error: "Longitude must be between -180 and 180" });
+      }
+    }
+
+    if (altitude !== undefined && altitude !== null && altitude !== "") {
+      altitudeValue = Number(altitude);
+      if (Number.isNaN(altitudeValue) || altitudeValue < 0) {
+        return res.status(400).json({ error: "Altitude must be a non-negative number" });
+      }
+    }
+
+    if (speed !== undefined && speed !== null && speed !== "") {
+      speedValue = Number(speed);
+      if (Number.isNaN(speedValue) || speedValue < 0) {
+        return res.status(400).json({ error: "Speed must be a non-negative number" });
+      }
+    }
+
+    if (signalStrength !== undefined && signalStrength !== null && signalStrength !== "") {
+      signalValue = Number(signalStrength);
+      if (Number.isNaN(signalValue) || signalValue < 0 || signalValue > 100) {
+        return res.status(400).json({ error: "Signal strength must be between 0 and 100" });
+      }
+    }
+
+    const createdDrone = await prisma.drone.create({
+      data: {
+        name: name.trim(),
+        status: "AVAILABLE",
+        batteryPercent: battery,
+        lat: latValue,
+        lng: lngValue,
+        altitude: altitudeValue,
+        speed: speedValue,
+        signalStrength: signalValue,
+        latitude: latValue,
+        longitude: lngValue,
+      },
+    });
+
+    req.io.emit("drone_created", createdDrone);
+    res.status(201).json(createdDrone);
+  } catch (error) {
+    console.error("Error creating drone:", error);
+    res.status(500).json({ error: "Failed to create drone" });
+  }
+});
+
 // 🔥 THIS MUST EXIST
 router.patch("/:id/status", async (req, res) => {
   const droneId = Number(req.params.id);
@@ -75,26 +166,16 @@ router.patch("/:id/status", async (req, res) => {
     const activeMission = await prisma.mission.findFirst({
       where: {
         droneId: droneId,
-        status: { in: ["RUNNING", "PAUSED"] },
+        status: { in: ["ARMED", "TAKEOFF", "IN_PROGRESS", "RETURNING"] },
       },
     });
 
     if (activeMission) {
-      // Abort the mission
-      if (runningMissions[activeMission.id]) {
-        clearInterval(runningMissions[activeMission.id]);
-        delete runningMissions[activeMission.id];
-      }
-
-      await prisma.mission.update({
-        where: { id: activeMission.id },
-        data: { status: "ABORTED", endTime: new Date() },
-      });
-
-      req.io.emit("mission_update", {
-        missionId: activeMission.id,
-        status: "ABORTED",
-      });
+      await abortMission(
+        req.io,
+        activeMission.id,
+        `Mission aborted due to drone ${droneId} status change to ${status}`
+      );
 
       console.log(`Mission ${activeMission.id} aborted due to drone ${droneId} status change to ${status}`);
     }

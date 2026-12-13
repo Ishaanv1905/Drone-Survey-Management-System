@@ -206,10 +206,16 @@ function statusColor(status) {
   switch (status) {
     case "COMPLETED":
       return "#bbf7d0";
-    case "RUNNING":
+    case "IN_PROGRESS":
       return "#bfdbfe";
-    case "PAUSED":
+    case "ARMED":
+      return "#ddd6fe";
+    case "TAKEOFF":
+      return "#c7d2fe";
+    case "RETURNING":
       return "#fde68a";
+    case "FAILED":
+      return "#fecdd3";
     case "ABORTED":
       return "#fecaca";
     default:
