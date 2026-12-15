@@ -1,4 +1,11 @@
-import { OPEN_MISSION_STATUSES, planSurvey, SurveyError } from "@drone-survey/shared";
+import {
+  createFlightProfile,
+  homeOf,
+  OPEN_MISSION_STATUSES,
+  planSurvey,
+  preflightChecks,
+  SurveyError,
+} from "@drone-survey/shared";
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors.js";
 import { paginationMeta, toSkipTake } from "../../lib/pagination.js";
 
@@ -11,6 +18,22 @@ function planOrThrow(mission) {
     if (!(err instanceof SurveyError)) throw err;
     throw new ValidationError(err.message, [{ field: "boundary", message: err.message }]);
   }
+}
+
+// Works out the flight from where the drone is parked, and refuses it if the
+// drone would not make it back.
+function prepareFlight(drone, waypoints, { altitude, overlapPercent }) {
+  const home = homeOf(drone, waypoints);
+  const profile = createFlightProfile({ home, waypoints, altitude, overlapPercent });
+  const problem = preflightChecks(profile, drone.batteryPercent).find(({ ok }) => !ok);
+  if (problem) throw new ConflictError(problem.message);
+
+  return {
+    homeLatitude: home.latitude,
+    homeLongitude: home.longitude,
+    startBattery: drone.batteryPercent,
+    plannedSeconds: Math.round(profile.durationSeconds),
+  };
 }
 
 export function createMissionsService({ prisma, realtime, lifecycle, runner }) {
@@ -73,9 +96,14 @@ export function createMissionsService({ prisma, realtime, lifecycle, runner }) {
         if (!drone) throw new NotFoundError("Drone not found");
         if (reserved.count === 0) throw new ConflictError("Drone is not available");
 
+        // The drone is reserved now, so its battery and position stay as they are
+        // until launch. Throwing here undoes the reservation.
+        const flight = prepareFlight(drone, waypoints, fields);
+
         const mission = await tx.mission.create({
           data: {
             ...fields,
+            ...flight,
             droneId,
             status: "PLANNED",
             waypoints: { create: waypoints },

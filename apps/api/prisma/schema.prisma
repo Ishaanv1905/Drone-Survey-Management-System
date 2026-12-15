@@ -8,7 +8,7 @@ generator client {
 }
 
 model Drone {
-  id             Int      @id @default(autoincrement())
+  id             Int         @id @default(autoincrement())
   name           String
   status         DroneStatus
   batteryPercent Int
@@ -18,9 +18,9 @@ model Drone {
   speed          Float?
   signalStrength Int?
   lastHeartbeat  DateTime?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime    @default(now())
 
-  missions       Mission[]
+  missions Mission[]
 }
 
 model Mission {
@@ -35,34 +35,50 @@ model Mission {
   boundary        Json?
   progressPercent Int           @default(0)
 
-  startTime       DateTime?
-  endTime         DateTime?
-  createdAt       DateTime      @default(now())
+  // Everything the simulator needs to fly the mission, or to continue it after
+  // a restart. Empty on missions from before flights were modelled.
+  homeLatitude   Float?
+  homeLongitude  Float?
+  startBattery   Int?
+  plannedSeconds Int?
+  flightSeconds  Float  @default(0)
 
-  droneId         Int
-  drone           Drone         @relation(fields: [droneId], references: [id])
+  startTime DateTime?
+  endTime   DateTime?
+  createdAt DateTime  @default(now())
 
-  waypoints       Waypoint[]
-  report          SurveyReport?
-  logs            MissionLog[]
+  droneId Int
+  drone   Drone @relation(fields: [droneId], references: [id])
+
+  waypoints Waypoint[]
+  report    SurveyReport?
+  logs      MissionLog[]
+
+  @@index([status])
+  @@index([droneId])
 }
 
 model Waypoint {
-  id        Int     @id @default(autoincrement())
+  id        Int   @id @default(autoincrement())
   latitude  Float
   longitude Float
   sequence  Int
 
   missionId Int
   mission   Mission @relation(fields: [missionId], references: [id])
+
+  @@index([missionId])
 }
 
 model SurveyReport {
-  id              Int      @id @default(autoincrement())
-  durationSeconds Int
-  distanceMeters  Float
-  areaCovered     Float
-  createdAt       DateTime @default(now())
+  id                 Int      @id @default(autoincrement())
+  durationSeconds    Int
+  distanceMeters     Float
+  areaCovered        Float
+  photoCount         Int?
+  groundSampleCm     Float?
+  batteryUsedPercent Int?
+  createdAt          DateTime @default(now())
 
   missionId Int     @unique
   mission   Mission @relation(fields: [missionId], references: [id])
@@ -75,8 +91,8 @@ model MissionLog {
   message    String?
   createdAt  DateTime       @default(now())
 
-  missionId  Int
-  mission    Mission        @relation(fields: [missionId], references: [id])
+  missionId Int
+  mission   Mission @relation(fields: [missionId], references: [id])
 
   @@index([missionId])
 }

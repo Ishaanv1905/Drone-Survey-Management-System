@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { planSurvey } from "@drone-survey/shared";
-import { clearDatabase, FIELD, startTestServer } from "../helpers/testServer.js";
+import { clearDatabase, FIELD, HOME, startTestServer } from "../helpers/testServer.js";
 
 const countByStatus = (responses, status) => responses.filter((r) => r.status === status).length;
 
@@ -47,6 +47,29 @@ describe("/api/missions", () => {
       expect(res.body.error).toBe("The outline of the area crosses itself");
       expect(res.body.details[0].field).toBe("boundary");
       expect((await server.getDrone(drone.id)).status).toBe("AVAILABLE");
+    });
+
+    it("works out the flight from where the drone is parked", async () => {
+      const { id } = await server.planMission(drone.id);
+      expect(await server.getMission(id)).toMatchObject({
+        homeLatitude: HOME.latitude,
+        homeLongitude: HOME.longitude,
+        startBattery: 90,
+        flightSeconds: 0,
+        plannedSeconds: expect.any(Number),
+      });
+    });
+
+    it.each([
+      ["has too little battery", { batteryPercent: 21 }, /needs \d+% battery.*has 21%/],
+      ["is out of range", { latitude: 13.2 }, /beyond its radio range/],
+    ])("refuses a flight when the drone %s, and leaves it free", async (_case, data, message) => {
+      const { id } = await server.createDrone(data);
+      const res = await server.api.post("/api/missions").send(server.missionBody(id)).expect(409);
+
+      expect(res.body.error).toMatch(message);
+      expect((await server.getDrone(id)).status).toBe("AVAILABLE");
+      expect(await server.prisma.mission.count()).toBe(0);
     });
 
     it("returns 404 for an unknown drone and 409 for a busy one", async () => {

@@ -1,37 +1,51 @@
-import { ACTIVE_MISSION_STATUSES } from "@drone-survey/shared";
+import {
+  ACTIVE_MISSION_STATUSES,
+  createFlightProfile,
+  distanceBetween,
+  signalAt,
+  stateAt,
+} from "@drone-survey/shared";
 import { ConflictError, NotFoundError } from "../lib/errors.js";
-import { drainBattery, phaseTelemetry, signalStrength, surveyTelemetry } from "./flightModel.js";
+import { createReport } from "./report.js";
 
 const DEFAULT_TIMINGS = {
-  armedMs: 2000,
-  takeoffMs: 3000,
-  progressTickMs: 1000,
-  returningMs: 3000,
+  tickMs: 1000,
   retryMs: 1000,
   stuckAfterMs: 30_000,
   stuckCheckMs: 2000,
 };
 
-// Placeholder values until reports are calculated from the flown path.
-const PLACEHOLDER_REPORT = { durationSeconds: 300, distanceMeters: 1200, areaCovered: 900 };
+// The statuses of a flight that goes well, in order, and their log messages.
+const PHASES = [...ACTIVE_MISSION_STATUSES, "COMPLETED"];
+const MESSAGES = {
+  ARMED: "Pre-flight checks passed, motors armed",
+  TAKEOFF: "Took off, heading for the survey area",
+  IN_PROGRESS: "Survey started",
+  RETURNING: "Survey finished, returning home",
+  COMPLETED: "Landed safely at home",
+};
 
-// Flies missions in simulated time. Each step saves its result and only then
-// sets the timer for the next one, so the steps of a mission never overlap,
-// however slow the database is.
+// Flies missions in simulated time. The flight itself is worked out in advance
+// (see createFlightProfile), so all the runner does is move a clock forward and
+// save where the drone is at that moment. Each step saves its result and only
+// then sets the timer for the next one, so the steps of a mission never
+// overlap, however slow the database is.
 export class MissionRunner {
   #prisma;
   #lifecycle;
   #logger;
   #timings;
+  #secondsPerTick;
   #runs = new Map(); // missionId -> state of that flight
   #watchdog;
   #watchdogBusy = false;
 
-  constructor({ prisma, lifecycle, logger, timings = {} }) {
+  constructor({ prisma, lifecycle, logger, simSpeed, timings = {} }) {
     this.#prisma = prisma;
     this.#lifecycle = lifecycle;
     this.#logger = logger;
     this.#timings = { ...DEFAULT_TIMINGS, ...timings };
+    this.#secondsPerTick = (this.#timings.tickMs / 1000) * simSpeed;
     this.#watchdog = setInterval(() => this.#failStuckRuns(), this.#timings.stuckCheckMs);
     this.#watchdog.unref();
   }
@@ -40,13 +54,9 @@ export class MissionRunner {
   async start(missionId) {
     const run = await this.#load(missionId);
     const { mission } = await this.#lifecycle.transition(missionId, "ARMED", {
-      message: "Mission armed",
+      message: MESSAGES.ARMED,
       missionData: { startTime: new Date() },
-      droneData: {
-        ...phaseTelemetry("ARMED"),
-        signalStrength: signalStrength(missionId, 0),
-        lastHeartbeat: new Date(),
-      },
+      droneData: telemetryAt(run, 0),
     });
     this.#track(run, "ARMED");
     return mission;
@@ -93,16 +103,18 @@ export class MissionRunner {
   async #load(missionId) {
     const mission = await this.#prisma.mission.findUnique({
       where: { id: missionId },
-      include: { waypoints: { orderBy: { sequence: "asc" } }, drone: true },
+      include: { waypoints: { orderBy: { sequence: "asc" } } },
     });
     if (!mission) throw new NotFoundError("Mission not found");
 
     return {
       missionId,
-      waypoints: mission.waypoints,
-      cruiseAltitude: mission.altitude,
-      progressPercent: mission.progressPercent,
-      battery: mission.drone.batteryPercent,
+      mission,
+      // Missions that ended before flights were modelled have no home. They
+      // never get past the status check, so they need no profile either.
+      profile: mission.homeLatitude == null ? null : profileOf(mission),
+      status: mission.status,
+      flightSeconds: mission.flightSeconds,
       lastActivityAt: Date.now(),
       timer: null,
       currentStep: null,
@@ -111,50 +123,25 @@ export class MissionRunner {
   }
 
   #track(run, status) {
-    this.#runs.set(run.missionId, run);
+    run.status = status;
     run.lastActivityAt = Date.now();
-    this.#scheduleNext(run, status);
+    this.#runs.set(run.missionId, run);
+    this.#scheduleStep(run, this.#timings.tickMs);
   }
 
-  // The flight plan: what happens next from each status, and after how long.
-  #scheduleNext(run, status) {
-    const { armedMs, takeoffMs, progressTickMs, returningMs } = this.#timings;
-
-    switch (status) {
-      case "ARMED":
-        return this.#schedule(run, armedMs, () =>
-          this.#enter(run, "TAKEOFF", "Mission taking off"),
-        );
-      case "TAKEOFF":
-        return this.#schedule(run, takeoffMs, () =>
-          this.#enter(run, "IN_PROGRESS", "Mission in progress"),
-        );
-      case "IN_PROGRESS":
-        return run.progressPercent < 100
-          ? this.#schedule(run, progressTickMs, () => this.#survey(run))
-          : this.#schedule(run, 0, () =>
-              this.#enter(run, "RETURNING", "Mission returning to base"),
-            );
-      case "RETURNING":
-        return this.#schedule(run, returningMs, () => this.#complete(run));
-      default:
-        return this.stop(run.missionId);
-    }
-  }
-
-  #schedule(run, delayMs, step) {
+  #scheduleStep(run, delayMs) {
     if (run.stopped) return;
     run.timer = setTimeout(() => {
-      run.currentStep = this.#runStep(run, step);
+      run.currentStep = this.#runStep(run);
     }, delayMs);
   }
 
-  // Runs one step, which returns the status the mission is in afterwards.
-  async #runStep(run, step) {
+  async #runStep(run) {
     try {
-      const status = await step();
+      await this.#advance(run);
       run.lastActivityAt = Date.now();
-      this.#scheduleNext(run, status);
+      if (run.status === "COMPLETED") return this.stop(run.missionId);
+      this.#scheduleStep(run, this.#timings.tickMs);
     } catch (err) {
       if (run.stopped) return;
       // The mission was ended by someone else just as this step began.
@@ -163,50 +150,42 @@ export class MissionRunner {
       // Probably temporary, e.g. the database restarting. Each step is a single
       // transaction, so it is safe to repeat. The watchdog decides when to give up.
       this.#logger.warn({ err, missionId: run.missionId }, "Mission step failed, retrying");
-      this.#schedule(run, this.#timings.retryMs, step);
+      this.#scheduleStep(run, this.#timings.retryMs);
     }
   }
 
-  async #enter(run, status, message) {
-    await this.#lifecycle.transition(run.missionId, status, {
-      message,
-      droneData: {
-        ...phaseTelemetry(status, run.cruiseAltitude),
-        signalStrength: signalStrength(run.missionId, run.progressPercent),
-        lastHeartbeat: new Date(),
-      },
-    });
-    return status;
-  }
+  // Moves the clock of one flight forward by a tick.
+  async #advance(run) {
+    const flightSeconds = Math.min(
+      run.flightSeconds + this.#secondsPerTick,
+      run.profile.durationSeconds,
+    );
+    const state = stateAt(run.profile, flightSeconds);
+    const missionData = { flightSeconds, progressPercent: state.progressPercent };
+    const droneData = telemetryAt(run, flightSeconds);
 
-  async #survey(run) {
-    const progressPercent = run.progressPercent + 1;
-    const battery = drainBattery(run.battery, 1);
-
-    const stillFlying = await this.#lifecycle.recordProgress(run.missionId, {
-      progressPercent,
-      droneData: {
-        ...surveyTelemetry({ ...run, progressPercent }),
-        batteryPercent: Math.round(battery),
-        signalStrength: signalStrength(run.missionId, progressPercent),
-        lastHeartbeat: new Date(),
-      },
-    });
+    let { status } = run;
+    if (state.phase === status) {
+      await this.#lifecycle.recordTelemetry(run.missionId, status, { missionData, droneData });
+    } else {
+      // One phase per tick, so that none is skipped however fast time runs.
+      status = PHASES[PHASES.indexOf(status) + 1];
+      await this.#enter(run, status, { missionData, droneData });
+    }
 
     // Only move on once the tick is saved, so a retry repeats the same one.
-    run.progressPercent = progressPercent;
-    run.battery = battery;
-    return stillFlying ? "IN_PROGRESS" : null;
+    run.status = status;
+    run.flightSeconds = flightSeconds;
   }
 
-  async #complete(run) {
-    await this.#lifecycle.transition(run.missionId, "COMPLETED", {
-      message: "Mission completed",
-      missionData: { endTime: new Date() },
-      droneData: { status: "AVAILABLE", speed: 0, altitude: 0 },
-      report: PLACEHOLDER_REPORT,
-    });
-    return "COMPLETED";
+  #enter(run, status, { missionData, droneData }) {
+    const change = { message: MESSAGES[status], missionData, droneData };
+    if (status === "COMPLETED") {
+      change.missionData = { ...missionData, endTime: new Date() };
+      change.droneData = { ...droneData, status: "AVAILABLE" };
+      change.report = createReport(run.mission, run.profile);
+    }
+    return this.#lifecycle.transition(run.missionId, status, change);
   }
 
   // Gives up on missions that have made no progress for too long, because a step
@@ -238,4 +217,27 @@ export class MissionRunner {
       this.#logger.error({ err, missionId: run.missionId }, "Could not mark mission as failed");
     }
   }
+}
+
+const profileOf = (mission) =>
+  createFlightProfile({
+    home: { latitude: mission.homeLatitude, longitude: mission.homeLongitude },
+    waypoints: mission.waypoints,
+    altitude: mission.altitude,
+    overlapPercent: mission.overlapPercent,
+  });
+
+// What the drone reports after `seconds` of flight.
+function telemetryAt({ profile, mission }, seconds) {
+  if (!profile) return {};
+  const state = stateAt(profile, seconds);
+  return {
+    latitude: state.latitude,
+    longitude: state.longitude,
+    altitude: Number(state.altitude.toFixed(1)),
+    speed: Number(state.speed.toFixed(1)),
+    batteryPercent: Math.round(mission.startBattery - state.batteryUsed),
+    signalStrength: signalAt(distanceBetween(profile.home, state)),
+    lastHeartbeat: new Date(),
+  };
 }

@@ -18,6 +18,8 @@ const envSchema = z.object({
         .map((origin) => origin.trim())
         .filter(Boolean),
     ),
+  // How many times faster than real time drones fly and charge.
+  SIM_SPEED: z.coerce.number().min(1).max(100).default(5),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
@@ -32,12 +34,13 @@ export function loadConfig(env = process.env) {
     throw new Error(`Invalid environment configuration:\n${problems.join("\n")}`);
   }
 
-  const { NODE_ENV, PORT, DATABASE_URL, CORS_ORIGIN, LOG_LEVEL } = result.data;
+  const { NODE_ENV, PORT, DATABASE_URL, CORS_ORIGIN, SIM_SPEED, LOG_LEVEL } = result.data;
   return {
     env: NODE_ENV,
     port: PORT,
     databaseUrl: DATABASE_URL,
     corsOrigins: CORS_ORIGIN,
+    simSpeed: SIM_SPEED,
     logLevel: LOG_LEVEL,
   };
 }

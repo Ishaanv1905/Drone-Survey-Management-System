@@ -6,8 +6,10 @@ import { createLogger } from "../../src/lib/logger.js";
 import { createServer } from "../../src/server.js";
 import { TEST_DATABASE_URL } from "./testDatabase.js";
 
-// A whole flight takes about a second instead of two minutes.
-const FAST_TIMINGS = { armedMs: 20, takeoffMs: 20, progressTickMs: 2, returningMs: 20 };
+// Three seconds of flight per tick, and a tick every few milliseconds, so a
+// whole flight takes about a second.
+const FAST_TIMINGS = { tickMs: 2, chargePercentMs: 60_000 };
+const FAST_SIMULATION = 1500;
 
 // A field of about 215 by 110 metres.
 export const FIELD = [
@@ -16,6 +18,9 @@ export const FIELD = [
   { latitude: 12.971, longitude: 77.592 },
   { latitude: 12.971, longitude: 77.59 },
 ];
+
+// About 110 metres south of the field.
+export const HOME = { latitude: 12.969, longitude: 77.59 };
 
 // Starts the real API on a free port, with helpers for talking to it.
 export async function startTestServer({ timings } = {}) {
@@ -26,7 +31,7 @@ export async function startTestServer({ timings } = {}) {
     LOG_LEVEL: "silent",
   });
   const server = createServer({
-    config,
+    config: { ...config, simSpeed: FAST_SIMULATION },
     logger: createLogger(config),
     timings: { ...FAST_TIMINGS, ...timings },
   });
@@ -44,7 +49,14 @@ export async function startTestServer({ timings } = {}) {
 
     createDrone: (data) =>
       server.prisma.drone.create({
-        data: { name: "Drone", status: "AVAILABLE", batteryPercent: 90, ...data },
+        data: {
+          name: "Drone",
+          status: "AVAILABLE",
+          batteryPercent: 90,
+          latitude: HOME.latitude,
+          longitude: HOME.longitude,
+          ...data,
+        },
       }),
 
     missionBody: (droneId, data) => ({

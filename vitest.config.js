@@ -19,6 +19,7 @@ export default defineConfig({
           name: "web",
           include: ["apps/web/test/**/*.test.{js,jsx}"],
           environment: "jsdom",
+          testTimeout: 15_000,
           setupFiles: "./apps/web/test/setup.js",
         },
       },

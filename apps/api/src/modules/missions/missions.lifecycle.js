@@ -43,25 +43,22 @@ export function createMissionLifecycle({ prisma, realtime }) {
       return { mission, drone };
     },
 
-    // Saves one telemetry tick. Returns false if the mission is no longer
-    // IN_PROGRESS, so a late tick cannot overwrite an abort.
-    async recordProgress(missionId, { progressPercent, droneData }) {
-      const saved = await prisma.$transaction(async (tx) => {
+    // Saves one telemetry tick. Throws if the mission is no longer in
+    // `expectedStatus`, so a late tick cannot overwrite an abort.
+    async recordTelemetry(missionId, expectedStatus, { missionData, droneData }) {
+      const { mission, drone } = await prisma.$transaction(async (tx) => {
         const current = await lockMission(tx, missionId);
-        if (current.status !== "IN_PROGRESS") return null;
+        if (current.status !== expectedStatus) {
+          throw new ConflictError(`Mission is ${current.status}, not ${expectedStatus}`);
+        }
 
-        const mission = await tx.mission.update({
-          where: { id: missionId },
-          data: { progressPercent },
-        });
+        const mission = await tx.mission.update({ where: { id: missionId }, data: missionData });
         const drone = await tx.drone.update({ where: { id: current.droneId }, data: droneData });
         return { mission, drone };
       });
-      if (!saved) return false;
 
-      realtime.missionUpdated(saved.mission);
-      realtime.droneUpdated(saved.drone);
-      return true;
+      realtime.missionUpdated(mission);
+      realtime.droneUpdated(drone);
     },
   };
 }

@@ -10,6 +10,7 @@ describe("loadConfig", () => {
       port: 3000,
       databaseUrl: DATABASE_URL,
       corsOrigins: ["http://localhost:5173"],
+      simSpeed: 5,
       logLevel: "info",
     });
   });

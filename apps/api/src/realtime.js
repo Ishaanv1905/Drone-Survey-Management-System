@@ -21,6 +21,7 @@ export function createRealtime({ config, logger }) {
         missionId: mission.id,
         status: mission.status,
         progress: mission.progressPercent,
+        flightSeconds: mission.flightSeconds,
         message,
       });
     },

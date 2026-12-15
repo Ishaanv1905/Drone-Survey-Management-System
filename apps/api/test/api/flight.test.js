@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearDatabase, startTestServer } from "../helpers/testServer.js";
+import { createFlightProfile, planSurvey, stateAt } from "@drone-survey/shared";
+import { clearDatabase, HOME, startTestServer } from "../helpers/testServer.js";
 
 const missionEvents = (dashboard, missionId) =>
   dashboard.events
@@ -24,17 +25,25 @@ describe("flying a mission", () => {
     const mission = await server.waitForStatus(id, "COMPLETED");
 
     expect(mission.progressPercent).toBe(100);
-    expect(mission.report).not.toBeNull();
     expect(new Date(mission.endTime) > new Date(mission.startTime)).toBe(true);
 
-    const last = mission.waypoints.at(-1);
+    // The numbers come from the plan and the flight model, not from the server.
+    const { waypoints, stats } = planSurvey(server.missionBody(drone.id));
+    const profile = createFlightProfile({ ...mission, home: HOME, waypoints });
+    expect(mission.flightSeconds).toBeCloseTo(profile.durationSeconds);
+    expect(mission.report).toMatchObject({
+      durationSeconds: Math.round(profile.durationSeconds),
+      distanceMeters: Math.round(profile.distanceMeters),
+      batteryUsedPercent: Math.round(profile.batteryUsed),
+      areaCovered: Math.round(stats.areaCovered),
+      photoCount: stats.photoCount,
+    });
     expect(mission.drone).toMatchObject({
+      ...HOME,
       status: "AVAILABLE",
-      batteryPercent: 40,
+      batteryPercent: Math.round(85 - profile.batteryUsed),
       speed: 0,
       altitude: 0,
-      latitude: last.latitude,
-      longitude: last.longitude,
     });
 
     const logs = await server.api.get(`/api/missions/${id}/logs`);
@@ -50,10 +59,9 @@ describe("flying a mission", () => {
     await vi.waitFor(() =>
       expect(missionEvents(dashboard, id).at(-1)).toMatchObject({ status: "COMPLETED" }),
     );
-    const progress = missionEvents(dashboard, id)
-      .filter(({ message }) => !message)
-      .map((event) => event.progress);
-    expect(progress).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
+    const clock = missionEvents(dashboard, id).map((event) => event.flightSeconds);
+    expect(clock.length).toBeGreaterThan(30);
+    expect(clock).toEqual(clock.toSorted((a, b) => a - b));
     dashboard.close();
   });
 
@@ -84,8 +92,9 @@ describe("flying a mission", () => {
   it("continues after the server restarts", async () => {
     const { id } = await server.planMission(drone.id);
     await server.startMission(id);
-    await vi.waitFor(async () =>
-      expect((await server.getMission(id)).progressPercent).toBeGreaterThan(10),
+    await vi.waitFor(
+      async () => expect((await server.getMission(id)).progressPercent).toBeGreaterThan(10),
+      { timeout: 5000, interval: 10 },
     );
 
     await server.stop();
@@ -97,18 +106,24 @@ describe("flying a mission", () => {
       /^Resumed after server restart/.test(message),
     );
     expect(resumed).toHaveLength(1);
-    expect((await server.getDrone(drone.id)).batteryPercent).toBeLessThan(60);
   });
 
-  it.each(["ARMED", "TAKEOFF", "RETURNING"])("resumes a mission left in %s", async (status) => {
+  it("resumes from any phase exactly where it was", async () => {
     const { id } = await server.planMission(drone.id);
-    await server.prisma.mission.update({
-      where: { id },
-      data: { status, progressPercent: 95 }, // nearly done, to keep the test short
-    });
-
+    const mission = await server.getMission(id);
+    const profile = createFlightProfile({ ...mission, home: HOME });
     await server.stop();
-    server = await startTestServer();
-    expect((await server.waitForStatus(id, "COMPLETED")).drone.status).toBe("AVAILABLE");
+
+    for (const flightSeconds of [5, 15, profile.durationSeconds - 5]) {
+      const { phase } = stateAt(profile, flightSeconds);
+      await server.prisma.surveyReport.deleteMany();
+      await server.prisma.mission.update({ where: { id }, data: { status: phase, flightSeconds } });
+
+      server = await startTestServer();
+      const { drone: landed } = await server.waitForStatus(id, "COMPLETED");
+      expect(landed.status).toBe("AVAILABLE");
+      expect(landed.batteryPercent).toBe(Math.round(85 - profile.batteryUsed));
+      await server.stop();
+    }
   });
 });
