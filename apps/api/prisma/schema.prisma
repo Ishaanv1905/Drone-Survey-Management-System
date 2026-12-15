@@ -14,6 +14,9 @@ model Drone {
   batteryPercent Int
   latitude       Float?
   longitude      Float?
+  altitude       Float?
+  speed          Float?
+  signalStrength Int?
   lastHeartbeat  DateTime?
   createdAt      DateTime @default(now())
 
@@ -38,8 +41,8 @@ model Mission {
 
   waypoints       Waypoint[]
   report          SurveyReport?
+  logs            MissionLog[]
 }
-
 
 model Waypoint {
   id        Int     @id @default(autoincrement())
@@ -60,6 +63,19 @@ model SurveyReport {
 
   missionId Int     @unique
   mission   Mission @relation(fields: [missionId], references: [id])
+}
+
+model MissionLog {
+  id         Int            @id @default(autoincrement())
+  fromStatus MissionStatus?
+  toStatus   MissionStatus
+  message    String?
+  createdAt  DateTime       @default(now())
+
+  missionId  Int
+  mission    Mission        @relation(fields: [missionId], references: [id])
+
+  @@index([missionId])
 }
 
 enum DroneStatus {

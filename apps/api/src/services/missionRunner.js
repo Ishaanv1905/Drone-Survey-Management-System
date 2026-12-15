@@ -11,6 +11,7 @@ const PROGRESS_TICK_MS = 1000;
 const STUCK_TIMEOUT_MS = 30000;
 const STUCK_CHECK_MS = 2000;
 const TERMINAL_STATES = ["COMPLETED", "FAILED", "ABORTED"];
+const ACTIVE_STATES = ["ARMED", "TAKEOFF", "IN_PROGRESS", "RETURNING"];
 const MISSION_MAX_SPEED_MPS = 16;
 
 function clamp(value, min, max) {
@@ -103,7 +104,7 @@ async function transitionMission(
 async function completeMission(io, missionId, droneId) {
   clearMissionRuntime(missionId);
 
-  const mission = await transitionMission(io, missionId, "COMPLETED", "Mission completed", {
+  await transitionMission(io, missionId, "COMPLETED", "Mission completed", {
     endTime: new Date(),
     progressPercent: 100,
   });
@@ -130,12 +131,6 @@ async function completeMission(io, missionId, droneId) {
       distanceMeters: 1200,
       areaCovered: 900,
     },
-  });
-
-  emitMissionUpdate(io, {
-    missionId,
-    status: mission.status,
-    progress: 100,
   });
 }
 
@@ -169,11 +164,11 @@ async function abortMission(io, missionId, reason = "Mission aborted by user") {
   const mission = await prisma.mission.findUnique({ where: { id: missionId } });
   if (!mission || TERMINAL_STATES.includes(mission.status)) return mission;
 
-  await transitionMission(io, missionId, "ABORTED", reason, {
+  const aborted = await transitionMission(io, missionId, "ABORTED", reason, {
     endTime: new Date(),
   });
 
-  await prisma.drone.update({
+  const abortedDrone = await prisma.drone.update({
     where: { id: mission.droneId },
     data: {
       status: "AVAILABLE",
@@ -181,19 +176,9 @@ async function abortMission(io, missionId, reason = "Mission aborted by user") {
       altitude: 0,
     },
   });
-  const abortedDrone = await prisma.drone.findUnique({ where: { id: mission.droneId } });
-  if (abortedDrone) {
-    io.emit("drone_update", abortedDrone);
-  }
+  io.emit("drone_update", abortedDrone);
 
-  emitMissionUpdate(io, {
-    missionId,
-    status: "ABORTED",
-    progress: mission.progressPercent,
-    message: reason,
-  });
-
-  return mission;
+  return aborted;
 }
 
 function startWatchdog(io, missionId) {
@@ -286,9 +271,6 @@ function runMission(io, missionId, droneId, options = {}) {
       };
 
       if (interpolated) {
-        droneUpdateData.lat = interpolated.lat;
-        droneUpdateData.lng = interpolated.lng;
-        // Backward compatibility for existing frontend reads.
         droneUpdateData.latitude = interpolated.lat;
         droneUpdateData.longitude = interpolated.lng;
       }
@@ -384,20 +366,39 @@ function runMission(io, missionId, droneId, options = {}) {
       });
     }
 
-    if (startFromStatus === "IN_PROGRESS") {
-      progress = Math.max(progress, mission.progressPercent);
-      await startInProgress();
-      return;
+    // Resume a mission interrupted by a server restart at the next step of its lifecycle.
+    switch (startFromStatus) {
+      case "ARMED":
+        await scheduleTakeoff();
+        return;
+      case "TAKEOFF":
+        await startInProgress();
+        return;
+      case "IN_PROGRESS":
+        progress = Math.max(progress, mission.progressPercent);
+        await startInProgress();
+        return;
+      case "RETURNING":
+        runtime.phaseTimeoutId = setTimeout(async () => {
+          await completeMission(io, missionId, droneIdRef);
+        }, PHASE_DURATION_MS.RETURNING);
+        return;
+      default:
+        await scheduleArmed();
     }
-
-    await scheduleArmed();
   })().catch(async (error) => {
     console.error(`Mission runner error for mission ${missionId}:`, error);
     await failMission(io, missionId, "Mission failed due to internal runner error");
   });
 }
 
+function isMissionRunning(missionId) {
+  return Boolean(runningMissions[missionId]);
+}
+
 module.exports = {
+  ACTIVE_STATES,
+  isMissionRunning,
   runMission,
   abortMission,
   failMission,

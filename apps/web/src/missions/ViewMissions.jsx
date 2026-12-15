@@ -21,8 +21,10 @@ function ViewMissions() {
   const [statusFilter, setStatusFilter] = useState("");
   const [expandedMission, setExpandedMission] = useState(null);
   const [missionDetails, setMissionDetails] = useState({});
+  const [reloadKey, setReloadKey] = useState(0);
+  const [actionError, setActionError] = useState("");
 
-  // 1️⃣ Fetch missions initially
+  // Fetch missions (re-runs on page/filter change and after a failed action)
   useEffect(() => {
     const params = new URLSearchParams({ page, limit: limit.toString() });
     if (statusFilter) params.append("status", statusFilter);
@@ -36,13 +38,11 @@ function ViewMissions() {
         }
       })
       .catch((err) => console.error("Error fetching missions:", err));
-  }, [page, limit, statusFilter]);
+  }, [page, limit, statusFilter, reloadKey]);
 
-  // 2️⃣ Listen for WebSocket mission updates
+  // Listen for live mission and drone updates over WebSocket
   useEffect(() => {
     socket.on("mission_update", (update) => {
-      console.log("LIVE UPDATE:", update);
-
       setMissions((prevMissions) =>
         prevMissions.map((mission) =>
           mission.id === update.missionId
@@ -97,7 +97,6 @@ function ViewMissions() {
     }
 
     try {
-      console.log(`Fetching mission details for ID: ${missionId}`);
       const res = await fetch(`${API_URL}/api/missions/${missionId}`);
       
       if (!res.ok) {
@@ -111,7 +110,6 @@ function ViewMissions() {
       }
 
       const details = await res.json();
-      console.log(`Mission ${missionId} details loaded:`, details);
       setMissionDetails((prev) => ({
         ...prev,
         [missionId]: details,
@@ -157,36 +155,33 @@ function ViewMissions() {
     return `${minutes}m ${seconds}s`;
   };
 
-  // 3️⃣ Handle mission control actions
+  // Mission control actions: start, or abort (which also cancels a PLANNED mission)
   const handleAction = async (missionId, action) => {
-  // 🔥 1. Optimistically update UI immediately
-  setMissions((prevMissions) =>
-    prevMissions.map((mission) => {
-      if (mission.id !== missionId) return mission;
+    setActionError("");
 
-      if (action === "abort") {
-        return { ...mission, status: "ABORTED" };
-      }
-
-      if (action === "start") {
-        return { ...mission, status: "ARMED" };
-      }
-
-      return mission;
-    })
-  );
-
-  // 🔁 2. Tell backend to actually do it
-  try {
-    await fetch(
-      `${API_URL}/api/missions/${missionId}/${action}`,
-      { method: "POST" }
+    // Optimistic update; live WebSocket events confirm the real state
+    setMissions((prevMissions) =>
+      prevMissions.map((mission) => {
+        if (mission.id !== missionId) return mission;
+        if (action === "abort") return { ...mission, status: "ABORTED" };
+        if (action === "start") return { ...mission, status: "ARMED" };
+        return mission;
+      })
     );
-  } catch (err) {
-    console.error("Action failed:", err);
-    // (Optional rollback could be added here)
-  }
-};
+
+    try {
+      const res = await fetch(`${API_URL}/api/missions/${missionId}/${action}`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Could not ${action} mission`);
+      }
+    } catch (err) {
+      setActionError(err.message || `Could not ${action} mission`);
+      setReloadKey((k) => k + 1); // roll back to the server's state
+    }
+  };
 
   return (
     <div>
@@ -216,6 +211,12 @@ function ViewMissions() {
           </select>
         </label>
       </div>
+
+      {actionError && (
+        <div style={{ background: "#fdecea", color: "#b71c1c", padding: "10px", borderRadius: "4px", marginBottom: "15px" }}>
+          {actionError}
+        </div>
+      )}
 
       {missions.length === 0 && <p>No missions found.</p>}
 
@@ -354,6 +355,27 @@ function ViewMissions() {
                 </button>
               )}
 
+              {mission.status === "PLANNED" && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (window.confirm(`Cancel "${mission.name}"? The drone will be released.`)) {
+                      handleAction(mission.id, "abort");
+                    }
+                  }}
+                  style={{
+                    padding: "6px 12px",
+                    background: "#6b7280",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "4px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
+
               {(mission.status === "ARMED" ||
                 mission.status === "TAKEOFF" ||
                 mission.status === "IN_PROGRESS" ||
@@ -362,7 +384,9 @@ function ViewMissions() {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleAction(mission.id, "abort");
+                      if (window.confirm(`Abort "${mission.name}" mid-flight?`)) {
+                        handleAction(mission.id, "abort");
+                      }
                     }}
                     style={{
                       padding: "6px 12px",
@@ -524,11 +548,9 @@ function ViewMissions() {
                             )}
 
                             {/* Live drone marker */}
-                            {details?.drone?.lat !== null &&
-                              details?.drone?.lat !== undefined &&
-                              details?.drone?.lng !== null &&
-                              details?.drone?.lng !== undefined && (
-                                <Marker position={[details.drone.lat, details.drone.lng]}>
+                            {details?.drone?.latitude != null &&
+                              details?.drone?.longitude != null && (
+                                <Marker position={[details.drone.latitude, details.drone.longitude]}>
                                   <Popup>
                                     {details.drone.name}
                                     <br />

@@ -4,6 +4,16 @@ import BatteryIndicator from "../components/BatteryIndicator";
 import SignalStrengthIndicator from "../components/SignalStrengthIndicator";
 import { API_URL } from "../config";
 
+const EMPTY_DRONE_FORM = {
+  name: "",
+  batteryPercent: "",
+  latitude: "",
+  longitude: "",
+  altitude: "",
+  speed: "",
+  signalStrength: "",
+};
+
 function Drones() {
   const [drones, setDrones] = useState([]);
 
@@ -11,134 +21,106 @@ function Drones() {
   const [limit] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
-  const [newDrone, setNewDrone] = useState({
-    name: "",
-    batteryPercent: "",
-    lat: "",
-    lng: "",
-    altitude: "",
-    speed: "",
-    signalStrength: "",
-  });
+  const [reloadKey, setReloadKey] = useState(0);
+  const [newDrone, setNewDrone] = useState(EMPTY_DRONE_FORM);
   const [createError, setCreateError] = useState("");
   const [createSuccess, setCreateSuccess] = useState("");
 
-  const fetchDrones = async (currentPage = page, currentStatus = statusFilter) => {
-    try {
-      const params = new URLSearchParams({
-        page: String(currentPage),
-        limit: limit.toString(),
-      });
-      if (currentStatus) params.append("status", currentStatus);
+  const reload = () => setReloadKey((k) => k + 1);
 
-      const res = await fetch(`${API_URL}/api/drones?${params}`);
-      const data = await res.json();
-      setDrones(data.drones || data);
-      if (data.pagination) {
-        setTotalPages(data.pagination.totalPages);
-      }
-    } catch (err) {
-      console.error("Error fetching drones:", err);
-    }
-  };
-
-  // Fetch drones
+  // Fetch drones whenever the page, filter or reload key changes
   useEffect(() => {
-    fetchDrones(page, statusFilter);
-  }, [page, limit, statusFilter]);
+    let ignore = false;
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (statusFilter) params.append("status", statusFilter);
 
+    fetch(`${API_URL}/api/drones?${params}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (ignore) return;
+        setDrones(data.drones || []);
+        if (data.pagination) setTotalPages(data.pagination.totalPages);
+      })
+      .catch((err) => console.error("Error fetching drones:", err));
+
+    return () => {
+      ignore = true;
+    };
+  }, [page, limit, statusFilter, reloadKey]);
+
+  // Live updates: merge telemetry/status changes, refetch when a drone is added
   useEffect(() => {
     socket.on("drone_update", (updatedDrone) => {
-      console.log("LIVE DRONE UPDATE:", updatedDrone);
-
       setDrones((prev) =>
-        prev.map((d) => (d.id === updatedDrone.id ? updatedDrone : d))
+        prev.map((d) => (d.id === updatedDrone.id ? { ...d, ...updatedDrone } : d))
       );
     });
-
-    socket.on("drone_created", (createdDrone) => {
-      console.log("LIVE DRONE CREATED:", createdDrone);
-      // Refresh current page to keep pagination/state consistent.
-      fetchDrones(page, statusFilter);
-    });
+    socket.on("drone_created", reload);
 
     return () => {
       socket.off("drone_update");
       socket.off("drone_created");
     };
-  }, [page, statusFilter]);
+  }, []);
 
   const handleCreateDrone = async (e) => {
     e.preventDefault();
     setCreateError("");
     setCreateSuccess("");
 
+    const optionalNumber = (value) => (value === "" ? null : Number(value));
     const payload = {
       name: newDrone.name,
-      batteryPercent:
-        newDrone.batteryPercent === "" ? "" : Number(newDrone.batteryPercent),
-      lat: newDrone.lat === "" ? null : Number(newDrone.lat),
-      lng: newDrone.lng === "" ? null : Number(newDrone.lng),
-      altitude: newDrone.altitude === "" ? null : Number(newDrone.altitude),
-      speed: newDrone.speed === "" ? null : Number(newDrone.speed),
-      signalStrength:
-        newDrone.signalStrength === "" ? null : Number(newDrone.signalStrength),
+      batteryPercent: newDrone.batteryPercent === "" ? "" : Number(newDrone.batteryPercent),
+      latitude: optionalNumber(newDrone.latitude),
+      longitude: optionalNumber(newDrone.longitude),
+      altitude: optionalNumber(newDrone.altitude),
+      speed: optionalNumber(newDrone.speed),
+      signalStrength: optionalNumber(newDrone.signalStrength),
     };
 
-    const res = await fetch(`${API_URL}/api/drones`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    try {
+      const res = await fetch(`${API_URL}/api/drones`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
 
-    const data = await res.json();
+      if (!res.ok) {
+        setCreateError(data.error || "Failed to add drone");
+        return;
+      }
 
-    if (!res.ok) {
-      setCreateError(data.error || "Failed to add drone");
-      return;
+      setCreateSuccess("Drone added to fleet successfully");
+      setNewDrone(EMPTY_DRONE_FORM);
+      // Show the newly created drone, which sorts first
+      setPage(1);
+      reload();
+    } catch {
+      setCreateError("Network error. Please try again.");
     }
-
-    setCreateSuccess("Drone added to fleet successfully");
-    setNewDrone({
-      name: "",
-      batteryPercent: "",
-      lat: "",
-      lng: "",
-      altitude: "",
-      speed: "",
-      signalStrength: "",
-    });
-    // Keep UX predictable: show newly created drone on first page.
-    setPage(1);
-    await fetchDrones(1, statusFilter);
   };
 
   const updateStatus = async (droneId, newStatus) => {
-    const res = await fetch(
-      `${API_URL}/api/drones/${droneId}/status`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      }
-    );
+    const res = await fetch(`${API_URL}/api/drones/${droneId}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: newStatus }),
+    });
+    const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      alert("Failed to update drone status");
+      alert(data.error || "Failed to update drone status");
       return;
     }
 
-    const updatedDrone = await res.json();
-
-    // Update UI immediately
-    setDrones((prev) =>
-      prev.map((d) => (d.id === droneId ? updatedDrone : d))
-    );
+    setDrones((prev) => prev.map((d) => (d.id === droneId ? data : d)));
   };
 
   return (
     <div>
-      <h2 style={{ marginBottom: "20px" }}>🚁 Drone Fleet</h2>
+      <h2 style={{ marginBottom: "20px" }}>Drone Fleet</h2>
 
       {/* Add Drone Form */}
       <div
@@ -174,7 +156,7 @@ function Drones() {
           <input
             type="number"
             placeholder="Battery %"
-            value={newDrone.batteryPercent || ""}
+            value={newDrone.batteryPercent}
             onChange={(e) =>
               setNewDrone((prev) => ({ ...prev, batteryPercent: e.target.value }))
             }
@@ -182,26 +164,26 @@ function Drones() {
           <input
             type="number"
             step="any"
-            placeholder="Lat (optional)"
-            value={newDrone.lat || ""}
+            placeholder="Latitude (optional)"
+            value={newDrone.latitude}
             onChange={(e) =>
-              setNewDrone((prev) => ({ ...prev, lat: e.target.value }))
+              setNewDrone((prev) => ({ ...prev, latitude: e.target.value }))
             }
           />
           <input
             type="number"
             step="any"
-            placeholder="Lng (optional)"
-            value={newDrone.lng || ""}
+            placeholder="Longitude (optional)"
+            value={newDrone.longitude}
             onChange={(e) =>
-              setNewDrone((prev) => ({ ...prev, lng: e.target.value }))
+              setNewDrone((prev) => ({ ...prev, longitude: e.target.value }))
             }
           />
           <input
             type="number"
             step="any"
             placeholder="Altitude m (optional)"
-            value={newDrone.altitude || ""}
+            value={newDrone.altitude}
             onChange={(e) =>
               setNewDrone((prev) => ({ ...prev, altitude: e.target.value }))
             }
@@ -210,7 +192,7 @@ function Drones() {
             type="number"
             step="any"
             placeholder="Speed m/s (optional)"
-            value={newDrone.speed || ""}
+            value={newDrone.speed}
             onChange={(e) =>
               setNewDrone((prev) => ({ ...prev, speed: e.target.value }))
             }
@@ -218,7 +200,7 @@ function Drones() {
           <input
             type="number"
             placeholder="Signal % (optional)"
-            value={newDrone.signalStrength || ""}
+            value={newDrone.signalStrength}
             onChange={(e) =>
               setNewDrone((prev) => ({ ...prev, signalStrength: e.target.value }))
             }
@@ -304,7 +286,9 @@ function Drones() {
 
           <p>
             <strong>Location:</strong>{" "}
-            {(drone.lat ?? drone.latitude) ?? "N/A"}, {(drone.lng ?? drone.longitude) ?? "N/A"}
+            {drone.latitude != null && drone.longitude != null
+              ? `${drone.latitude.toFixed(5)}, ${drone.longitude.toFixed(5)}`
+              : "N/A"}
           </p>
 
           <p>
@@ -333,7 +317,9 @@ function Drones() {
             >
               <option value="AVAILABLE">AVAILABLE</option>
               <option value="CHARGING">CHARGING</option>
-              <option value="IN_MISSION">IN_MISSION</option>
+              <option value="IN_MISSION" disabled>
+                IN_MISSION (set by missions)
+              </option>
             </select>
           </div>
         </div>

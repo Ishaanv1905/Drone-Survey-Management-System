@@ -2,7 +2,7 @@ const http = require("http");
 const { Server } = require("socket.io");
 const app = require("./app");
 const prisma = require("./prisma/client");
-const { runMission } = require("./services/missionRunner");
+const { ACTIVE_STATES, runMission } = require("./services/missionRunner");
 
 const server = http.createServer(app);
 
@@ -13,22 +13,24 @@ const io = new Server(server, {
 // Attach io to app (NOT to req here)
 app.set("io", io);
 
-// Resume missions marked IN_PROGRESS after server restart
+// Resume missions that were mid-flight when the server stopped
 async function recoverMissionsOnStartup() {
   try {
-    const inProgressMissions = await prisma.mission.findMany({
-      where: { status: "IN_PROGRESS" },
+    const activeMissions = await prisma.mission.findMany({
+      where: { status: { in: ACTIVE_STATES } },
     });
 
-    if (inProgressMissions.length > 0) {
-      console.log(`Recovering ${inProgressMissions.length} mission(s) in IN_PROGRESS state...`);
+    if (activeMissions.length > 0) {
+      console.log(`Recovering ${activeMissions.length} active mission(s)...`);
 
-      for (const mission of inProgressMissions) {
+      for (const mission of activeMissions) {
         runMission(io, mission.id, mission.droneId, {
-          startFromStatus: "IN_PROGRESS",
+          startFromStatus: mission.status,
           startProgress: mission.progressPercent,
         });
-        console.log(`Resumed mission ${mission.id} from ${mission.progressPercent}% progress`);
+        console.log(
+          `Resumed mission ${mission.id} from ${mission.status} at ${mission.progressPercent}%`
+        );
       }
     }
   } catch (error) {

@@ -1,8 +1,10 @@
 const express = require("express");
 const prisma = require("../prisma/client");
-const { abortMission } = require("../services/missionRunner");
+const { ACTIVE_STATES, abortMission } = require("../services/missionRunner");
 
 const router = express.Router();
+
+const DRONE_STATUSES = ["AVAILABLE", "IN_MISSION", "CHARGING"];
 
 // GET all drones with pagination and filtering
 router.get("/", async (req, res) => {
@@ -14,6 +16,9 @@ router.get("/", async (req, res) => {
 
     const where = {};
     if (status) {
+      if (!DRONE_STATUSES.includes(status)) {
+        return res.status(400).json({ error: `status must be one of ${DRONE_STATUSES.join(", ")}` });
+      }
       where.status = status;
     }
 
@@ -50,8 +55,6 @@ router.post("/", async (req, res) => {
       batteryPercent,
       latitude,
       longitude,
-      lat,
-      lng,
       altitude,
       speed,
       signalStrength,
@@ -62,12 +65,9 @@ router.post("/", async (req, res) => {
     }
 
     const battery = Number(batteryPercent);
-    if (Number.isNaN(battery) || battery < 0 || battery > 100) {
-      return res.status(400).json({ error: "Battery percent must be between 0 and 100" });
+    if (batteryPercent === "" || batteryPercent == null || !Number.isInteger(battery) || battery < 0 || battery > 100) {
+      return res.status(400).json({ error: "Battery percent must be a whole number between 0 and 100" });
     }
-
-    const inputLat = lat ?? latitude;
-    const inputLng = lng ?? longitude;
 
     let latValue = null;
     let lngValue = null;
@@ -75,15 +75,15 @@ router.post("/", async (req, res) => {
     let speedValue = null;
     let signalValue = 100;
 
-    if (inputLat !== undefined && inputLat !== null && inputLat !== "") {
-      latValue = Number(inputLat);
+    if (latitude !== undefined && latitude !== null && latitude !== "") {
+      latValue = Number(latitude);
       if (Number.isNaN(latValue) || latValue < -90 || latValue > 90) {
         return res.status(400).json({ error: "Latitude must be between -90 and 90" });
       }
     }
 
-    if (inputLng !== undefined && inputLng !== null && inputLng !== "") {
-      lngValue = Number(inputLng);
+    if (longitude !== undefined && longitude !== null && longitude !== "") {
+      lngValue = Number(longitude);
       if (Number.isNaN(lngValue) || lngValue < -180 || lngValue > 180) {
         return res.status(400).json({ error: "Longitude must be between -180 and 180" });
       }
@@ -105,8 +105,8 @@ router.post("/", async (req, res) => {
 
     if (signalStrength !== undefined && signalStrength !== null && signalStrength !== "") {
       signalValue = Number(signalStrength);
-      if (Number.isNaN(signalValue) || signalValue < 0 || signalValue > 100) {
-        return res.status(400).json({ error: "Signal strength must be between 0 and 100" });
+      if (!Number.isInteger(signalValue) || signalValue < 0 || signalValue > 100) {
+        return res.status(400).json({ error: "Signal strength must be a whole number between 0 and 100" });
       }
     }
 
@@ -115,13 +115,11 @@ router.post("/", async (req, res) => {
         name: name.trim(),
         status: "AVAILABLE",
         batteryPercent: battery,
-        lat: latValue,
-        lng: lngValue,
+        latitude: latValue,
+        longitude: lngValue,
         altitude: altitudeValue,
         speed: speedValue,
         signalStrength: signalValue,
-        latitude: latValue,
-        longitude: lngValue,
       },
     });
 
@@ -133,53 +131,46 @@ router.post("/", async (req, res) => {
   }
 });
 
-// 🔥 THIS MUST EXIST
+// UPDATE drone status (operator control: AVAILABLE or CHARGING)
 router.patch("/:id/status", async (req, res) => {
   const droneId = Number(req.params.id);
-  const { status } = req.body;
+  const { status } = req.body ?? {};
 
-  const allowedStatuses = [
-    "AVAILABLE",
-    "IN_MISSION",
-    "CHARGING",
-  ];
+  if (!Number.isInteger(droneId) || droneId <= 0) {
+    return res.status(400).json({ error: "Invalid drone ID" });
+  }
 
-  if (!allowedStatuses.includes(status)) {
+  if (status === "IN_MISSION") {
+    return res
+      .status(400)
+      .json({ error: "IN_MISSION is set automatically when a mission is planned for the drone" });
+  }
+  if (!DRONE_STATUSES.includes(status)) {
     return res.status(400).json({ error: "Invalid drone status" });
   }
 
-  const drone = await prisma.drone.findUnique({
-    where: { id: droneId },
-  });
-
+  const drone = await prisma.drone.findUnique({ where: { id: droneId } });
   if (!drone) {
     return res.status(404).json({ error: "Drone not found" });
   }
 
+  // Taking a drone off its mission (e.g. sending it to charge) aborts or cancels that mission first.
+  const assignedMission = await prisma.mission.findFirst({
+    where: { droneId, status: { in: ["PLANNED", ...ACTIVE_STATES] } },
+  });
+  if (assignedMission) {
+    await abortMission(
+      req.io,
+      assignedMission.id,
+      `Mission aborted: drone ${droneId} set to ${status} by operator`
+    );
+  }
+
+  // Applied after the abort so the operator's choice is the final state.
   const updatedDrone = await prisma.drone.update({
     where: { id: droneId },
     data: { status },
   });
-
-  // If drone status changes to CHARGING or becomes unavailable during a mission, abort the mission
-  if (status === "CHARGING" || status === "AVAILABLE") {
-    const activeMission = await prisma.mission.findFirst({
-      where: {
-        droneId: droneId,
-        status: { in: ["ARMED", "TAKEOFF", "IN_PROGRESS", "RETURNING"] },
-      },
-    });
-
-    if (activeMission) {
-      await abortMission(
-        req.io,
-        activeMission.id,
-        `Mission aborted due to drone ${droneId} status change to ${status}`
-      );
-
-      console.log(`Mission ${activeMission.id} aborted due to drone ${droneId} status change to ${status}`);
-    }
-  }
 
   req.io.emit("drone_update", updatedDrone);
   res.json(updatedDrone);

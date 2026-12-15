@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -27,11 +27,11 @@ function PlanMission() {
   const [successMessage, setSuccessMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [mapCenter, setMapCenter] = useState([12.9716, 77.5946]); // Default: Bangalore
-  const [mapZoom, setMapZoom] = useState(13);
+  const mapZoom = 13;
 
-  // Fetch drones
+  // Only drones that are free can be assigned to a new mission
   useEffect(() => {
-    fetch(`${API_URL}/api/drones`)
+    fetch(`${API_URL}/api/drones?status=AVAILABLE&limit=100`)
       .then((res) => res.json())
       .then((data) => setDrones(data.drones || data || []))
       .catch(() => setDrones([]));
@@ -172,11 +172,13 @@ function PlanMission() {
       });
 
       if (!res.ok) {
-        setErrors({ submit: "Failed to create mission" });
+        const data = await res.json().catch(() => ({}));
+        setErrors({ submit: data.error || "Failed to create mission" });
         return;
       }
 
       setSuccessMessage("Mission planned successfully!");
+      setDrones((prev) => prev.filter((d) => d.id !== Number(droneId)));
       setName("");
       setDroneId("");
       setWaypoints([{ latitude: "", longitude: "", sequence: 1 }]);
@@ -237,7 +239,7 @@ function PlanMission() {
             <option value="">-- Select Drone --</option>
             {drones.map((drone) => (
               <option key={drone.id} value={drone.id}>
-                {drone.name} ({drone.status})
+                {drone.name} ({drone.batteryPercent}% battery)
               </option>
             ))}
           </select>
