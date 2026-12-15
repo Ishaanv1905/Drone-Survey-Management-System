@@ -1,13 +1,24 @@
 import { useEffect, useState } from "react";
+import { MISSION_STATUSES } from "@drone-survey/shared";
 import { API_URL } from "../config";
+
+// How many missions the tables show. The totals always cover every mission.
+const TABLE_LIMIT = 100;
+
+async function getJson(path) {
+  const res = await fetch(`${API_URL}${path}`);
+  if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
+  return res.json();
+}
 
 function Analytics() {
   const [data, setData] = useState(null);
 
   useEffect(() => {
-    fetch(`${API_URL}/api/analytics`)
-      .then((res) => res.json())
-      .then((data) => setData(data))
+    Promise.all([getJson("/api/analytics"), getJson(`/api/missions?limit=${TABLE_LIMIT}`)])
+      .then(([summary, { missions, pagination }]) =>
+        setData({ summary, missions, total: pagination.total })
+      )
       .catch((err) => {
         console.error("Error fetching analytics:", err);
         alert("Failed to load analytics");
@@ -16,7 +27,10 @@ function Analytics() {
 
   if (!data) return <p style={{ padding: "24px" }}>Loading analytics...</p>;
 
-  const { summary, missionsByStatus } = data;
+  const { summary, missions, total } = data;
+  const missionsByStatus = Object.fromEntries(
+    MISSION_STATUSES.map((status) => [status, missions.filter((m) => m.status === status)])
+  );
 
   return (
     <div style={page}>
@@ -24,17 +38,17 @@ function Analytics() {
 
       {/* KPI CARDS */}
       <div style={kpiGrid}>
-        <KpiCard title="Completed Missions" value={summary.totalMissions} color="#2563eb" />
-        <KpiCard title="Total Distance (m)" value={summary.totalDistance} color="#0d9488" />
-        <KpiCard title="Total Area (sq m)" value={summary.totalArea} color="#7c3aed" />
-        <KpiCard title="Total Duration (s)" value={summary.totalDuration} color="#ca8a04" />
+        <KpiCard title="Completed Missions" value={summary.completedMissions} color="#2563eb" />
+        <KpiCard title="Total Distance (m)" value={summary.totalDistanceMeters} color="#0d9488" />
+        <KpiCard title="Total Area (sq m)" value={summary.totalAreaCovered} color="#7c3aed" />
+        <KpiCard title="Total Duration (s)" value={summary.totalDurationSeconds} color="#ca8a04" />
       </div>
 
       {/* STATUS BREAKDOWN */}
       <div style={section}>
         <h3 style={sectionTitle}>Mission Status</h3>
         <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-          {Object.entries(summary.statusCounts || {}).map(([status, count]) => (
+          {Object.entries(summary.statusCounts).map(([status, count]) => (
             <span key={status} style={{ ...statusPill, background: statusColor(status) }}>
               {status} · {count}
             </span>
@@ -42,11 +56,17 @@ function Analytics() {
         </div>
       </div>
 
+      {total > TABLE_LIMIT && (
+        <p style={{ color: "#6b7280" }}>
+          The tables below show the latest {TABLE_LIMIT} of {total} missions.
+        </p>
+      )}
+
       {/* COMPLETED MISSIONS */}
       <div style={section}>
         <h3 style={sectionTitle}>Completed Missions</h3>
 
-        {missionsByStatus?.COMPLETED?.length > 0 ? (
+        {missionsByStatus.COMPLETED.length > 0 ? (
           <table style={table}>
             <thead>
               <tr>
@@ -80,7 +100,7 @@ function Analytics() {
       <div style={section}>
         <h3 style={sectionTitle}>All Missions</h3>
 
-        {Object.entries(missionsByStatus || {}).map(
+        {Object.entries(missionsByStatus).map(
           ([status, missions]) =>
             missions.length > 0 && (
               <div key={status} style={{ marginBottom: "32px" }}>

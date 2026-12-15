@@ -3,6 +3,7 @@ import socket from "../socket";
 import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { ACTIVE_MISSION_STATUSES, MISSION_STATUSES, SOCKET_EVENTS } from "@drone-survey/shared";
 import { API_URL } from "../config";
 
 // Fix for default marker icons in React-Leaflet
@@ -42,7 +43,7 @@ function ViewMissions() {
 
   // Listen for live mission and drone updates over WebSocket
   useEffect(() => {
-    socket.on("mission_update", (update) => {
+    socket.on(SOCKET_EVENTS.MISSION_UPDATE, (update) => {
       setMissions((prevMissions) =>
         prevMissions.map((mission) =>
           mission.id === update.missionId
@@ -59,7 +60,7 @@ function ViewMissions() {
       );
     });
 
-    socket.on("drone_update", (updatedDrone) => {
+    socket.on(SOCKET_EVENTS.DRONE_UPDATE, (updatedDrone) => {
       setMissions((prevMissions) =>
         prevMissions.map((mission) =>
           mission.drone?.id === updatedDrone.id
@@ -85,8 +86,8 @@ function ViewMissions() {
 
     // Cleanup listener when component unmounts
     return () => {
-      socket.off("mission_update");
-      socket.off("drone_update");
+      socket.off(SOCKET_EVENTS.MISSION_UPDATE);
+      socket.off(SOCKET_EVENTS.DRONE_UPDATE);
     };
   }, []);
 
@@ -200,14 +201,11 @@ function ViewMissions() {
             style={{ marginLeft: "10px", padding: "5px" }}
           >
             <option value="">All</option>
-            <option value="PLANNED">PLANNED</option>
-            <option value="ARMED">ARMED</option>
-            <option value="TAKEOFF">TAKEOFF</option>
-            <option value="IN_PROGRESS">IN_PROGRESS</option>
-            <option value="RETURNING">RETURNING</option>
-            <option value="COMPLETED">COMPLETED</option>
-            <option value="FAILED">FAILED</option>
-            <option value="ABORTED">ABORTED</option>
+            {MISSION_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
           </select>
         </label>
       </div>
@@ -376,10 +374,7 @@ function ViewMissions() {
                 </button>
               )}
 
-              {(mission.status === "ARMED" ||
-                mission.status === "TAKEOFF" ||
-                mission.status === "IN_PROGRESS" ||
-                mission.status === "RETURNING") && (
+              {ACTIVE_MISSION_STATUSES.includes(mission.status) && (
                 <>
                   <button
                     onClick={(e) => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { AREA_TYPES, createMissionSchema, toFieldErrors } from "@drone-survey/shared";
 import { API_URL } from "../config";
 
 // Fix for default marker icons in React-Leaflet
@@ -104,71 +105,35 @@ function PlanMission() {
     e.preventDefault();
     setSuccessMessage("");
 
-    const newErrors = {};
+    // Same rules as the API, so the form and the server can never disagree
+    const result = createMissionSchema.safeParse({
+      name,
+      droneId: Number(droneId),
+      areaType,
+      altitude,
+      overlapPercent,
+      waypoints: waypoints
+        .filter((wp) => wp.latitude && wp.longitude)
+        .map((wp, i) => ({
+          latitude: parseFloat(wp.latitude),
+          longitude: parseFloat(wp.longitude),
+          sequence: i + 1,
+        })),
+    });
 
-    if (!name.trim()) {
-      newErrors.name = "Mission name is required";
-    }
-
-    if (!droneId) {
-      newErrors.droneId = "Please select a drone";
-    }
-
-    if (altitude <= 0 || altitude > 500) {
-      newErrors.altitude = "Altitude must be between 1 and 500 meters";
-    }
-
-    if (overlapPercent < 0 || overlapPercent > 100) {
-      newErrors.overlapPercent = "Overlap must be between 0 and 100%";
-    }
-
-    const validWaypoints = waypoints.filter(
-      (wp) => wp.latitude && wp.longitude
-    );
-
-    if (validWaypoints.length < 2) {
-      newErrors.waypoints = "At least 2 valid waypoints are required";
-    }
-
-    for (const wp of validWaypoints) {
-      const lat = parseFloat(wp.latitude);
-      const lng = parseFloat(wp.longitude);
-
-      if (isNaN(lat) || lat < -90 || lat > 90) {
-        newErrors.waypoints = "Latitude must be between -90 and 90";
-      }
-
-      if (isNaN(lng) || lng < -180 || lng > 180) {
-        newErrors.waypoints = "Longitude must be between -180 and 180";
-      }
-    }
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
+    if (!result.success) {
+      setErrors(toFieldErrors(result.error));
       return;
     }
 
     setErrors({});
     setSubmitting(true);
 
-    const missionData = {
-      name,
-      droneId: Number(droneId),
-      areaType,
-      altitude: Number(altitude),
-      overlapPercent: Number(overlapPercent),
-      waypoints: validWaypoints.map((wp, i) => ({
-        latitude: parseFloat(wp.latitude),
-        longitude: parseFloat(wp.longitude),
-        sequence: i + 1,
-      })),
-    };
-
     try {
       const res = await fetch(`${API_URL}/api/missions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(missionData),
+        body: JSON.stringify(result.data),
       });
 
       if (!res.ok) {
@@ -284,9 +249,11 @@ function PlanMission() {
             value={areaType}
             onChange={(e) => setAreaType(e.target.value)}
           >
-            <option value="GRID">Grid</option>
-            <option value="CROSSHATCH">Crosshatch</option>
-            <option value="PERIMETER">Perimeter</option>
+            {AREA_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type.charAt(0) + type.slice(1).toLowerCase()}
+              </option>
+            ))}
           </select>
         </div>
 

@@ -1,5 +1,6 @@
 import socket from "../socket";
 import { useEffect, useState } from "react";
+import { createDroneSchema, DRONE_STATUSES, SOCKET_EVENTS } from "@drone-survey/shared";
 import BatteryIndicator from "../components/BatteryIndicator";
 import SignalStrengthIndicator from "../components/SignalStrengthIndicator";
 import { API_URL } from "../config";
@@ -50,16 +51,16 @@ function Drones() {
 
   // Live updates: merge telemetry/status changes, refetch when a drone is added
   useEffect(() => {
-    socket.on("drone_update", (updatedDrone) => {
+    socket.on(SOCKET_EVENTS.DRONE_UPDATE, (updatedDrone) => {
       setDrones((prev) =>
         prev.map((d) => (d.id === updatedDrone.id ? { ...d, ...updatedDrone } : d))
       );
     });
-    socket.on("drone_created", reload);
+    socket.on(SOCKET_EVENTS.DRONE_CREATED, reload);
 
     return () => {
-      socket.off("drone_update");
-      socket.off("drone_created");
+      socket.off(SOCKET_EVENTS.DRONE_UPDATE);
+      socket.off(SOCKET_EVENTS.DRONE_CREATED);
     };
   }, []);
 
@@ -69,21 +70,25 @@ function Drones() {
     setCreateSuccess("");
 
     const optionalNumber = (value) => (value === "" ? null : Number(value));
-    const payload = {
+    const result = createDroneSchema.safeParse({
       name: newDrone.name,
-      batteryPercent: newDrone.batteryPercent === "" ? "" : Number(newDrone.batteryPercent),
+      batteryPercent: optionalNumber(newDrone.batteryPercent),
       latitude: optionalNumber(newDrone.latitude),
       longitude: optionalNumber(newDrone.longitude),
       altitude: optionalNumber(newDrone.altitude),
       speed: optionalNumber(newDrone.speed),
       signalStrength: optionalNumber(newDrone.signalStrength),
-    };
+    });
+    if (!result.success) {
+      setCreateError(result.error.issues[0].message);
+      return;
+    }
 
     try {
       const res = await fetch(`${API_URL}/api/drones`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(result.data),
       });
       const data = await res.json();
 
@@ -226,9 +231,11 @@ function Drones() {
             style={{ marginLeft: "10px", padding: "5px" }}
           >
             <option value="">All</option>
-            <option value="AVAILABLE">AVAILABLE</option>
-            <option value="IN_MISSION">IN_MISSION</option>
-            <option value="CHARGING">CHARGING</option>
+            {DRONE_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
           </select>
         </label>
       </div>
