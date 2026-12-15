@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearDatabase, startTestServer, WAYPOINTS } from "../helpers/testServer.js";
+import { clearDatabase, startTestServer } from "../helpers/testServer.js";
 
 const missionEvents = (dashboard, missionId) =>
   dashboard.events
@@ -27,7 +27,7 @@ describe("flying a mission", () => {
     expect(mission.report).not.toBeNull();
     expect(new Date(mission.endTime) > new Date(mission.startTime)).toBe(true);
 
-    const last = WAYPOINTS.at(-1);
+    const last = mission.waypoints.at(-1);
     expect(mission.drone).toMatchObject({
       status: "AVAILABLE",
       batteryPercent: 40,

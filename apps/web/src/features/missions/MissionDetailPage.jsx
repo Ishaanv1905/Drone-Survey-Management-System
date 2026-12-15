@@ -1,9 +1,9 @@
 import { ACTIVE_MISSION_STATUSES } from "@drone-survey/shared";
-import { Polyline } from "react-leaflet";
 import { useParams } from "react-router-dom";
 import { Page } from "../../components/layout/AppShell";
 import { BaseMap, FitTo } from "../../components/map/BaseMap";
 import { DroneMarker } from "../../components/map/DroneMarker";
+import { SurveyRoute } from "../../components/map/SurveyRoute";
 import { Card } from "../../components/ui/Card";
 import { Details } from "../../components/ui/Details";
 import { BatteryMeter, Meter } from "../../components/ui/Meter";
@@ -112,12 +112,15 @@ function MissionDetail({ mission }) {
 }
 
 function MissionMap({ mission, isActive }) {
-  const route = mission.waypoints.map((wp) => [wp.latitude, wp.longitude]);
+  const everything = [...mission.waypoints, ...(mission.boundary ?? [])];
   return (
     <BaseMap>
-      <Polyline positions={route} pathOptions={{ color: "#c2410c", weight: 3 }} />
+      <SurveyRoute boundary={mission.boundary} waypoints={mission.waypoints} />
       {isActive && <DroneMarker drone={mission.drone} />}
-      <FitTo positions={route} fitKey={mission.id} />
+      <FitTo
+        positions={everything.map(({ latitude, longitude }) => [latitude, longitude])}
+        fitKey={mission.id}
+      />
     </BaseMap>
   );
 }

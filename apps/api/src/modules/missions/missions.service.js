@@ -1,6 +1,17 @@
-import { OPEN_MISSION_STATUSES } from "@drone-survey/shared";
-import { ConflictError, NotFoundError } from "../../lib/errors.js";
+import { OPEN_MISSION_STATUSES, planSurvey, SurveyError } from "@drone-survey/shared";
+import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors.js";
 import { paginationMeta, toSkipTake } from "../../lib/pagination.js";
+
+// The same planner as the dashboard's preview, run again here because the
+// server cannot trust a route worked out in the browser.
+function planOrThrow(mission) {
+  try {
+    return planSurvey(mission);
+  } catch (err) {
+    if (!(err instanceof SurveyError)) throw err;
+    throw new ValidationError(err.message, [{ field: "boundary", message: err.message }]);
+  }
+}
 
 export function createMissionsService({ prisma, realtime, lifecycle, runner }) {
   async function findOrThrow(missionId, include) {
@@ -47,10 +58,12 @@ export function createMissionsService({ prisma, realtime, lifecycle, runner }) {
       return logs;
     },
 
-    // Reserves the drone and saves the mission in one transaction. The reservation
-    // only succeeds while the drone is still AVAILABLE, so two requests arriving
-    // together can never both get it.
-    async create({ droneId, waypoints, ...fields }) {
+    // Plans the route, then reserves the drone and saves the mission in one
+    // transaction. The reservation only succeeds while the drone is still
+    // AVAILABLE, so two requests arriving together can never both get it.
+    async create({ droneId, ...fields }) {
+      const { waypoints } = planOrThrow(fields);
+
       const { mission, drone } = await prisma.$transaction(async (tx) => {
         const reserved = await tx.drone.updateMany({
           where: { id: droneId, status: "AVAILABLE" },

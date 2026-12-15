@@ -30,6 +30,9 @@ model Mission {
   areaType        AreaType
   altitude        Int
   overlapPercent  Int
+  /// Corners of the surveyed area: [{ latitude, longitude }]. Empty on missions
+  /// from before the route planner, whose waypoints were placed by hand.
+  boundary        Json?
   progressPercent Int           @default(0)
 
   startTime       DateTime?

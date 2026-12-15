@@ -14,9 +14,10 @@ const mission = {
   areaType: "GRID",
   altitude: 60,
   overlapPercent: 70,
-  waypoints: [
-    { latitude: 12.97, longitude: 77.59, sequence: 1 },
-    { latitude: 12.98, longitude: 77.6, sequence: 2 },
+  boundary: [
+    { latitude: 12.97, longitude: 77.59 },
+    { latitude: 12.97, longitude: 77.6 },
+    { latitude: 12.98, longitude: 77.6 },
   ],
 };
 
@@ -35,20 +36,14 @@ describe("createMissionSchema", () => {
     ["no drone", { droneId: 0 }, "droneId", "Select a drone"],
     ["a drone id that is text", { droneId: "1" }, "droneId", "Select a drone"],
     ["an unknown pattern", { areaType: "SPIRAL" }, "areaType", /must be one of GRID/],
-    ["a fractional altitude", { altitude: 50.5 }, "altitude", /whole number between 1 and 500/],
-    ["an altitude over 500", { altitude: 501 }, "altitude", /whole number between 1 and 500/],
-    ["an overlap over 100", { overlapPercent: 101 }, "overlapPercent", /between 0 and 100/],
-    ["a single waypoint", { waypoints: mission.waypoints.slice(1) }, "waypoints", /At least 2/],
-    [
-      "repeated waypoint numbers",
-      { waypoints: [mission.waypoints[0], mission.waypoints[0]] },
-      "waypoints",
-      /must be unique/,
-    ],
+    ["a fractional altitude", { altitude: 50.5 }, "altitude", /whole number between 10 and 120/],
+    ["an altitude over 120", { altitude: 121 }, "altitude", /whole number between 10 and 120/],
+    ["an overlap over 90", { overlapPercent: 91 }, "overlapPercent", /between 0 and 90/],
+    ["only two corners", { boundary: mission.boundary.slice(1) }, "boundary", /at least 3 corners/],
     [
       "a latitude past the pole",
-      { waypoints: [mission.waypoints[0], { latitude: 95, longitude: 0, sequence: 2 }] },
-      "waypoints",
+      { boundary: [...mission.boundary, { latitude: 95, longitude: 0 }] },
+      "boundary",
       /Latitude must be a number between -90 and 90/,
     ],
   ])("rejects %s", (_case, change, field, message) => {

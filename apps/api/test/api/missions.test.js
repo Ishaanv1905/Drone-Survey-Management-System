@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { clearDatabase, startTestServer, WAYPOINTS } from "../helpers/testServer.js";
+import { planSurvey } from "@drone-survey/shared";
+import { clearDatabase, FIELD, startTestServer } from "../helpers/testServer.js";
 
 const countByStatus = (responses, status) => responses.filter((r) => r.status === status).length;
 
@@ -16,13 +17,15 @@ describe("/api/missions", () => {
   afterAll(() => server.stop());
 
   describe("planning", () => {
-    it("saves the mission, its waypoints and a log entry, and reserves the drone", async () => {
+    it("saves the mission, the planned route and a log entry, and reserves the drone", async () => {
       const { id } = await server.planMission(drone.id);
 
       const mission = await server.getMission(id);
       expect(mission).toMatchObject({ status: "PLANNED", progressPercent: 0, report: null });
       expect(mission.drone.status).toBe("IN_MISSION");
-      expect(mission.waypoints).toMatchObject(WAYPOINTS);
+      expect(mission.boundary).toEqual(FIELD);
+      // Exactly what the dashboard showed in its preview.
+      expect(mission.waypoints).toMatchObject(planSurvey(server.missionBody(drone.id)).waypoints);
 
       const logs = await server.api.get(`/api/missions/${id}/logs`).expect(200);
       expect(logs.body).toMatchObject([{ fromStatus: null, toStatus: "PLANNED" }]);
@@ -33,6 +36,16 @@ describe("/api/missions", () => {
       const res = await server.api.post("/api/missions").send(body).expect(400);
 
       expect(res.body.details.map(({ field }) => field)).toEqual(["altitude", "overlapPercent"]);
+      expect((await server.getDrone(drone.id)).status).toBe("AVAILABLE");
+    });
+
+    it("explains why an area cannot be surveyed", async () => {
+      const boundary = [FIELD[0], FIELD[2], FIELD[1], FIELD[3]];
+      const body = server.missionBody(drone.id, { boundary });
+      const res = await server.api.post("/api/missions").send(body).expect(400);
+
+      expect(res.body.error).toBe("The outline of the area crosses itself");
+      expect(res.body.details[0].field).toBe("boundary");
       expect((await server.getDrone(drone.id)).status).toBe("AVAILABLE");
     });
 

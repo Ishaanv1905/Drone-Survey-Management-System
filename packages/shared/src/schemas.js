@@ -42,27 +42,20 @@ function wholeId(number, error) {
 
 /* ---------- Request bodies ---------- */
 
-export const waypointSchema = z.object({
-  latitude,
-  longitude,
-  sequence: z.int({ error: "Waypoint sequence must be a whole number" }).min(1, {
-    error: "Waypoint sequence numbers start at 1",
-  }),
-});
+const positionSchema = z.object({ latitude, longitude });
 
 export const createMissionSchema = z.object({
   name: requiredName("Mission name"),
   droneId: wholeId(z.number({ error: "Select a drone" }), "Select a drone"),
   areaType: oneOf("Area type", AREA_TYPES),
-  altitude: wholeNumber("Altitude", 1, 500, " metres"),
-  overlapPercent: wholeNumber("Overlap", 0, 100, "%"),
-  waypoints: z
-    .array(waypointSchema, { error: "Waypoints are required" })
-    .min(2, { error: "At least 2 waypoints are required" })
-    .max(1000, { error: "A mission can have at most 1000 waypoints" })
-    .refine((list) => new Set(list.map((wp) => wp.sequence)).size === list.length, {
-      error: "Waypoint sequence numbers must be unique",
-    }),
+  // 120 m is the usual legal ceiling for drones, for example in India and the EU.
+  altitude: wholeNumber("Altitude", 10, 120, " metres"),
+  overlapPercent: wholeNumber("Overlap", 0, 90, "%"),
+  // The corners of the area to survey, in order. The server plans the route.
+  boundary: z
+    .array(positionSchema, { error: "Draw the area to survey" })
+    .min(3, { error: "Mark at least 3 corners of the area on the map" })
+    .max(100, { error: "The area can have at most 100 corners" }),
 });
 
 export const createDroneSchema = z.object({

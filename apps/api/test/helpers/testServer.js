@@ -9,10 +9,12 @@ import { TEST_DATABASE_URL } from "./testDatabase.js";
 // A whole flight takes about a second instead of two minutes.
 const FAST_TIMINGS = { armedMs: 20, takeoffMs: 20, progressTickMs: 2, returningMs: 20 };
 
-export const WAYPOINTS = [
-  { latitude: 12.97, longitude: 77.59, sequence: 1 },
-  { latitude: 12.975, longitude: 77.6, sequence: 2 },
-  { latitude: 12.98, longitude: 77.595, sequence: 3 },
+// A field of about 215 by 110 metres.
+export const FIELD = [
+  { latitude: 12.97, longitude: 77.59 },
+  { latitude: 12.97, longitude: 77.592 },
+  { latitude: 12.971, longitude: 77.592 },
+  { latitude: 12.971, longitude: 77.59 },
 ];
 
 // Starts the real API on a free port, with helpers for talking to it.
@@ -51,7 +53,7 @@ export async function startTestServer({ timings } = {}) {
       areaType: "GRID",
       altitude: 60,
       overlapPercent: 70,
-      waypoints: WAYPOINTS,
+      boundary: FIELD,
       ...data,
     }),
 
