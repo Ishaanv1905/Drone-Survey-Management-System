@@ -1,27 +1,40 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { lazy } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { AppShell, Page } from "./components/layout/AppShell";
+import { ButtonLink } from "./components/ui/Button";
+import { EmptyState } from "./components/ui/QueryState";
 
-import Navbar from "./components/Navbar";
-import Missions from "./pages/Missions";
-import Drones from "./pages/Drones";
-import Analytics from "./pages/Analytics";
+// Each page is its own download, so opening one does not load the others.
+const MissionsPage = lazy(() => import("./features/missions/MissionsPage"));
+const MissionDetailPage = lazy(() => import("./features/missions/MissionDetailPage"));
+const PlanMissionPage = lazy(() => import("./features/missions/PlanMissionPage"));
+const FleetPage = lazy(() => import("./features/drones/FleetPage"));
+const AnalyticsPage = lazy(() => import("./features/analytics/AnalyticsPage"));
 
-function App() {
+function NotFoundPage() {
   return (
-    <div>
-      {/* This navbar stays on ALL pages */}
-      <Navbar />
-
-      {/* Page content changes based on URL */}
-      <div style={{ padding: "20px" }}>
-        <Routes>
-          <Route path="/" element={<Navigate to="/missions" />} />
-          <Route path="/missions" element={<Missions />} />
-          <Route path="/drones" element={<Drones />} />
-          <Route path="/analytics" element={<Analytics />} />
-        </Routes>
-      </div>
-    </div>
+    <Page>
+      <EmptyState title="This page does not exist">
+        <ButtonLink to="/missions" className="mt-2">
+          Go to missions
+        </ButtonLink>
+      </EmptyState>
+    </Page>
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<Navigate to="/missions" replace />} />
+        <Route path="missions" element={<MissionsPage />} />
+        <Route path="missions/new" element={<PlanMissionPage />} />
+        <Route path="missions/:id" element={<MissionDetailPage />} />
+        <Route path="fleet" element={<FleetPage />} />
+        <Route path="analytics" element={<AnalyticsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  );
+}

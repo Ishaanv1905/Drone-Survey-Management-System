@@ -37,6 +37,7 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
     "prettier": "^3.10.3",
+    "prettier-plugin-tailwindcss": "^0.8.1",
     "vitest": "^5.1.2"
   }
 }
