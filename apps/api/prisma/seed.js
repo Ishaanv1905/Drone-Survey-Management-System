@@ -1,6 +1,8 @@
-// Resets the database to a known demo state: an empty mission history and a small drone fleet.
+// Resets the database to a known demo state: a small drone fleet and the missions
+// it flew in the last 8 weeks.
 // Run with: npm run db:seed
 import { PrismaClient } from "@prisma/client";
+import { createDemoMissions } from "./demoMissions.js";
 
 const prisma = new PrismaClient();
 
@@ -61,11 +63,15 @@ async function main() {
     prisma.drone.deleteMany(),
   ]);
 
-  await prisma.drone.createMany({
+  const drones = await prisma.drone.createManyAndReturn({
     data: DRONES.map((drone) => ({ ...drone, altitude: 0, speed: 0, signalStrength: 100 })),
   });
 
-  console.log(`Seeded ${DRONES.length} drones.`);
+  // One at a time and oldest first, so that the newest has the highest id.
+  const missions = createDemoMissions(drones).sort((a, b) => a.createdAt - b.createdAt);
+  for (const data of missions) await prisma.mission.create({ data });
+
+  console.log(`Seeded ${drones.length} drones and ${missions.length} past missions.`);
 }
 
 main()
