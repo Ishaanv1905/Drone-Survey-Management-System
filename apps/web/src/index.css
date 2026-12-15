@@ -2,6 +2,8 @@
 
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* B612 was drawn for the cockpit displays of Airbus aircraft. */
+  --font-display: "B612", "Inter Variable", ui-sans-serif, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   --color-canvas: #f3f5f8;
