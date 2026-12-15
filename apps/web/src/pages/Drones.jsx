@@ -2,6 +2,7 @@ import socket from "../socket";
 import { useEffect, useState } from "react";
 import BatteryIndicator from "../components/BatteryIndicator";
 import SignalStrengthIndicator from "../components/SignalStrengthIndicator";
+import { API_URL } from "../config";
 
 function Drones() {
   const [drones, setDrones] = useState([]);
@@ -30,7 +31,7 @@ function Drones() {
       });
       if (currentStatus) params.append("status", currentStatus);
 
-      const res = await fetch(`http://localhost:3000/api/drones?${params}`);
+      const res = await fetch(`${API_URL}/api/drones?${params}`);
       const data = await res.json();
       setDrones(data.drones || data);
       if (data.pagination) {
@@ -84,7 +85,7 @@ function Drones() {
         newDrone.signalStrength === "" ? null : Number(newDrone.signalStrength),
     };
 
-    const res = await fetch("http://localhost:3000/api/drones", {
+    const res = await fetch(`${API_URL}/api/drones`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -114,7 +115,7 @@ function Drones() {
 
   const updateStatus = async (droneId, newStatus) => {
     const res = await fetch(
-      `http://localhost:3000/api/drones/${droneId}/status`,
+      `${API_URL}/api/drones/${droneId}/status`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { API_URL } from "../config";
 
 // Fix for default marker icons in React-Leaflet
 delete L.Icon.Default.prototype._getIconUrl;
@@ -30,7 +31,7 @@ function PlanMission() {
 
   // Fetch drones
   useEffect(() => {
-    fetch("http://localhost:3000/api/drones")
+    fetch(`${API_URL}/api/drones`)
       .then((res) => res.json())
       .then((data) => setDrones(data.drones || data || []))
       .catch(() => setDrones([]));
@@ -164,7 +165,7 @@ function PlanMission() {
     };
 
     try {
-      const res = await fetch("http://localhost:3000/api/missions", {
+      const res = await fetch(`${API_URL}/api/missions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(missionData),

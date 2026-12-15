@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output and test artifacts
+dist/
+dist-ssr/
+coverage/
+
+# Environment files (commit only the examples)
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs
+*.log
+logs/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.sw?

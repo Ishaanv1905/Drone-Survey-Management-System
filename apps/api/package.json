@@ -1,0 +1,30 @@
+{
+  "name": "@drone-survey/api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "REST + WebSocket API and mission simulator for Drone Survey Ops",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/index.js",
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "postinstall": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:reset": "prisma migrate reset",
+    "db:studio": "prisma studio"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.1",
+    "cors": "^2.8.5",
+    "express": "^5.2.1",
+    "prisma": "^6.19.1",
+    "socket.io": "^4.8.3",
+    "zod": "^4.3.6"
+  }
+}

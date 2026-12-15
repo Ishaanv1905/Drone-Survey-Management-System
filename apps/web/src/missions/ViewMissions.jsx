@@ -3,6 +3,7 @@ import socket from "../socket";
 import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { API_URL } from "../config";
 
 // Fix for default marker icons in React-Leaflet
 delete L.Icon.Default.prototype._getIconUrl;
@@ -26,7 +27,7 @@ function ViewMissions() {
     const params = new URLSearchParams({ page, limit: limit.toString() });
     if (statusFilter) params.append("status", statusFilter);
 
-    fetch(`http://localhost:3000/api/missions?${params}`)
+    fetch(`${API_URL}/api/missions?${params}`)
       .then((res) => res.json())
       .then((data) => {
         setMissions(data.missions || data); // Handle both paginated and non-paginated responses
@@ -97,7 +98,7 @@ function ViewMissions() {
 
     try {
       console.log(`Fetching mission details for ID: ${missionId}`);
-      const res = await fetch(`http://localhost:3000/api/missions/${missionId}`);
+      const res = await fetch(`${API_URL}/api/missions/${missionId}`);
       
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
@@ -178,7 +179,7 @@ function ViewMissions() {
   // 🔁 2. Tell backend to actually do it
   try {
     await fetch(
-      `http://localhost:3000/api/missions/${missionId}/${action}`,
+      `${API_URL}/api/missions/${missionId}/${action}`,
       { method: "POST" }
     );
   } catch (err) {

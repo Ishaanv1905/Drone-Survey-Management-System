@@ -1,7 +1,7 @@
 {
-  "name": "frontend",
+  "name": "@drone-survey/web",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -27,5 +27,7 @@
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
     "vite": "^7.2.4"
-  }
+  },
+  "license": "MIT",
+  "description": "React dashboard for Drone Survey Ops"
 }

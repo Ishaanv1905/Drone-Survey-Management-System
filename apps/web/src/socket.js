@@ -1,7 +1,8 @@
 import { io } from "socket.io-client";
+import { API_URL } from "./config";
 
 // Single shared WebSocket connection with reconnection logic
-const socket = io("http://localhost:3000", {
+const socket = io(API_URL, {
   reconnection: true,
   reconnectionDelay: 1000,
   reconnectionDelayMax: 5000,

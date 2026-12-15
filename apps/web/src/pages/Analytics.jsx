@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import { API_URL } from "../config";
 
 function Analytics() {
   const [data, setData] = useState(null);
 
   useEffect(() => {
-    fetch("http://localhost:3000/api/analytics")
+    fetch(`${API_URL}/api/analytics`)
       .then((res) => res.json())
       .then((data) => setData(data))
       .catch((err) => {
