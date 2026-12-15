@@ -27,5 +27,9 @@
     "prisma": "^6.19.1",
     "socket.io": "^4.8.3",
     "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4",
+    "supertest": "^7.3.2"
   }
 }

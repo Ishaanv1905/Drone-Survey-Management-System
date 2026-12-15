@@ -1,0 +1,93 @@
+import { io } from "socket.io-client";
+import request from "supertest";
+import { vi } from "vitest";
+import { loadConfig } from "../../src/config.js";
+import { createLogger } from "../../src/lib/logger.js";
+import { createServer } from "../../src/server.js";
+import { TEST_DATABASE_URL } from "./testDatabase.js";
+
+// A whole flight takes about a second instead of two minutes.
+const FAST_TIMINGS = { armedMs: 20, takeoffMs: 20, progressTickMs: 2, returningMs: 20 };
+
+export const WAYPOINTS = [
+  { latitude: 12.97, longitude: 77.59, sequence: 1 },
+  { latitude: 12.975, longitude: 77.6, sequence: 2 },
+  { latitude: 12.98, longitude: 77.595, sequence: 3 },
+];
+
+// Starts the real API on a free port, with helpers for talking to it.
+export async function startTestServer({ timings } = {}) {
+  const config = loadConfig({
+    NODE_ENV: "test",
+    PORT: "0",
+    DATABASE_URL: TEST_DATABASE_URL,
+    LOG_LEVEL: "silent",
+  });
+  const server = createServer({
+    config,
+    logger: createLogger(config),
+    timings: { ...FAST_TIMINGS, ...timings },
+  });
+  const url = `http://localhost:${await server.start()}`;
+  const api = request(url);
+
+  const getMission = async (id) => (await api.get(`/api/missions/${id}`).expect(200)).body;
+
+  return {
+    api,
+    prisma: server.prisma,
+    stop: server.stop,
+    getMission,
+    getDrone: (id) => server.prisma.drone.findUnique({ where: { id } }),
+
+    createDrone: (data) =>
+      server.prisma.drone.create({
+        data: { name: "Drone", status: "AVAILABLE", batteryPercent: 90, ...data },
+      }),
+
+    missionBody: (droneId, data) => ({
+      name: "Survey",
+      droneId,
+      areaType: "GRID",
+      altitude: 60,
+      overlapPercent: 70,
+      waypoints: WAYPOINTS,
+      ...data,
+    }),
+
+    async planMission(droneId, data) {
+      const res = await api.post("/api/missions").send(this.missionBody(droneId, data)).expect(201);
+      return res.body;
+    },
+
+    startMission: (id) => api.post(`/api/missions/${id}/start`).expect(200),
+
+    waitForStatus: (id, status) =>
+      vi.waitFor(
+        async () => {
+          const mission = await getMission(id);
+          if (mission.status !== status) throw new Error(`${mission.status}, expected ${status}`);
+          return mission;
+        },
+        { timeout: 10_000, interval: 20 },
+      ),
+
+    // Connects a dashboard and records every event it receives, in order.
+    async connectDashboard() {
+      const socket = io(url, { transports: ["websocket"] });
+      const events = [];
+      socket.onAny((name, data) => events.push({ name, data }));
+      await new Promise((resolve, reject) => {
+        socket.once("connect", resolve);
+        socket.once("connect_error", reject);
+      });
+      return { events, close: () => socket.close() };
+    },
+  };
+}
+
+export async function clearDatabase(prisma) {
+  await prisma.$executeRaw`
+    TRUNCATE "MissionLog", "SurveyReport", "Waypoint", "Mission", "Drone" RESTART IDENTITY CASCADE
+  `;
+}
