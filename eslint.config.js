@@ -23,7 +23,7 @@ export default defineConfig([
     languageOptions: { globals: { ...globals["shared-node-browser"] } },
   },
   {
-    files: ["apps/web/src/**/*.{js,jsx}"],
+    files: ["apps/web/{src,test}/**/*.{js,jsx}"],
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite()],
     languageOptions: {
       globals: globals.browser,

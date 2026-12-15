@@ -1,3 +1,4 @@
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { TEST_DATABASE_URL } from "./apps/api/test/helpers/testDatabase.js";
 
@@ -9,6 +10,16 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["packages/*/test/**/*.test.js", "apps/api/test/unit/**/*.test.js"],
+        },
+      },
+      {
+        // Tests of the dashboard in a simulated browser.
+        plugins: [react()],
+        test: {
+          name: "web",
+          include: ["apps/web/test/**/*.test.{js,jsx}"],
+          environment: "jsdom",
+          setupFiles: "./apps/web/test/setup.js",
         },
       },
       {
