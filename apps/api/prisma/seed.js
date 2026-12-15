@@ -1,6 +1,6 @@
 // Resets the database to a known demo state: an empty mission history and a small drone fleet.
 // Run with: npm run db:seed
-const { PrismaClient } = require("@prisma/client");
+import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 

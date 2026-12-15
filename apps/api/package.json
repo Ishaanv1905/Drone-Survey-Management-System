@@ -4,7 +4,7 @@
   "private": true,
   "description": "REST + WebSocket API and mission simulator for Drone Survey Ops",
   "license": "MIT",
-  "type": "commonjs",
+  "type": "module",
   "main": "src/index.js",
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/index.js",

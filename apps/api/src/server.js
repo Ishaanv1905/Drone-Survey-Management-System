@@ -1,52 +1,49 @@
-const http = require("http");
-const { Server } = require("socket.io");
-const app = require("./app");
-const prisma = require("./prisma/client");
-const { ACTIVE_STATES, runMission } = require("./services/missionRunner");
+import http from "node:http";
+import { createApp } from "./app.js";
+import { createPrismaClient } from "./lib/prisma.js";
+import { createAnalyticsService } from "./modules/analytics/analytics.service.js";
+import { createDronesService } from "./modules/drones/drones.service.js";
+import { createMissionLifecycle } from "./modules/missions/missions.lifecycle.js";
+import { createMissionsService } from "./modules/missions/missions.service.js";
+import { createRealtime } from "./realtime.js";
+import { MissionRunner } from "./simulation/missionRunner.js";
 
-const server = http.createServer(app);
+// Wires the parts together. Each part receives what it needs as arguments
+// instead of importing it, which keeps dependencies visible and replaceable.
+export function createServer({ config, logger, timings }) {
+  const prisma = createPrismaClient(config);
+  const realtime = createRealtime({ config, logger });
 
-const io = new Server(server, {
-  cors: { origin: "*" },
-});
+  const lifecycle = createMissionLifecycle({ prisma, realtime });
+  const runner = new MissionRunner({ prisma, lifecycle, logger, timings });
+  const missionsService = createMissionsService({ prisma, realtime, lifecycle, runner });
+  const dronesService = createDronesService({ prisma, realtime, missionsService });
+  const analyticsService = createAnalyticsService({ prisma });
 
-// Attach io to app (NOT to req here)
-app.set("io", io);
+  const app = createApp({ config, logger, prisma, dronesService, missionsService, analyticsService });
+  const httpServer = http.createServer(app);
+  // After the app: Socket.IO handles its own path and passes the rest to Express.
+  realtime.attach(httpServer);
 
-// Resume missions that were mid-flight when the server stopped
-async function recoverMissionsOnStartup() {
-  try {
-    const activeMissions = await prisma.mission.findMany({
-      where: { status: { in: ACTIVE_STATES } },
-    });
+  return {
+    prisma,
 
-    if (activeMissions.length > 0) {
-      console.log(`Recovering ${activeMissions.length} active mission(s)...`);
+    async start() {
+      await prisma.$connect();
+      await new Promise((resolve, reject) => {
+        httpServer.once("error", reject);
+        httpServer.listen(config.port, resolve);
+      });
+      // Last, so a server that cannot get its port never touches a mission.
+      await runner.resumeInterrupted();
+      return httpServer.address().port;
+    },
 
-      for (const mission of activeMissions) {
-        runMission(io, mission.id, mission.droneId, {
-          startFromStatus: mission.status,
-          startProgress: mission.progressPercent,
-        });
-        console.log(
-          `Resumed mission ${mission.id} from ${mission.status} at ${mission.progressPercent}%`
-        );
-      }
-    }
-  } catch (error) {
-    console.error("Error recovering missions on startup:", error);
-  }
+    // Stop taking requests, let running work finish, then let go of the database.
+    async stop() {
+      await realtime.close();
+      await runner.shutdown();
+      await prisma.$disconnect();
+    },
+  };
 }
-
-// Recover persisted in-progress missions on server start
-recoverMissionsOnStartup();
-
-io.on("connection", (socket) => {
-  console.log("WebSocket client connected");
-
-  socket.on("disconnect", () => {
-    console.log("WebSocket client disconnected");
-  });
-});
-
-module.exports = { server };

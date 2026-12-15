@@ -1,0 +1,108 @@
+import { OPEN_MISSION_STATUSES } from "@drone-survey/shared";
+import { ConflictError, NotFoundError } from "../../lib/errors.js";
+import { paginationMeta, toSkipTake } from "../../lib/pagination.js";
+
+export function createMissionsService({ prisma, realtime, lifecycle, runner }) {
+  async function findOrThrow(missionId, include) {
+    const mission = await prisma.mission.findUnique({ where: { id: missionId }, include });
+    if (!mission) throw new NotFoundError("Mission not found");
+    return mission;
+  }
+
+  async function endEarly(missionId, message, droneStatus = "AVAILABLE") {
+    const result = await lifecycle.transition(missionId, "ABORTED", {
+      message,
+      missionData: { endTime: new Date() },
+      droneData: { status: droneStatus, speed: 0, altitude: 0 },
+    });
+    runner.stop(missionId);
+    return result;
+  }
+
+  return {
+    async list({ page, limit, status }) {
+      const where = { status };
+      const [missions, total] = await Promise.all([
+        prisma.mission.findMany({
+          where,
+          include: { drone: true, report: true },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          ...toSkipTake({ page, limit }),
+        }),
+        prisma.mission.count({ where }),
+      ]);
+      return { missions, pagination: paginationMeta({ page, limit }, total) };
+    },
+
+    get(missionId) {
+      return findOrThrow(missionId, {
+        drone: true,
+        waypoints: { orderBy: { sequence: "asc" } },
+        report: true,
+      });
+    },
+
+    async listLogs(missionId) {
+      const { logs } = await findOrThrow(missionId, { logs: { orderBy: { id: "asc" } } });
+      return logs;
+    },
+
+    // Reserves the drone and saves the mission in one transaction. The reservation
+    // only succeeds while the drone is still AVAILABLE, so two requests arriving
+    // together can never both get it.
+    async create({ droneId, waypoints, ...fields }) {
+      const { mission, drone } = await prisma.$transaction(async (tx) => {
+        const reserved = await tx.drone.updateMany({
+          where: { id: droneId, status: "AVAILABLE" },
+          data: { status: "IN_MISSION" },
+        });
+        const drone = await tx.drone.findUnique({ where: { id: droneId } });
+        if (!drone) throw new NotFoundError("Drone not found");
+        if (reserved.count === 0) throw new ConflictError("Drone is not available");
+
+        const mission = await tx.mission.create({
+          data: {
+            ...fields,
+            droneId,
+            status: "PLANNED",
+            waypoints: { create: waypoints },
+            logs: { create: { toStatus: "PLANNED", message: "Mission planned" } },
+          },
+          include: { waypoints: { orderBy: { sequence: "asc" } } },
+        });
+        return { mission, drone };
+      });
+
+      realtime.droneUpdated(drone);
+      return mission;
+    },
+
+    start: (missionId) => runner.start(missionId),
+
+    // Aborts a mission in flight, or cancels one that has not launched yet.
+    async abort(missionId) {
+      const { status } = await findOrThrow(missionId);
+      const { mission } = await endEarly(
+        missionId,
+        status === "PLANNED" ? "Mission cancelled before launch" : "Mission aborted by user request"
+      );
+      return mission;
+    },
+
+    // Takes a drone off its mission, if it has one, and leaves it in
+    // `droneStatus`. Returns the updated drone, or null if it was not on a mission.
+    async abortForDrone(droneId, droneStatus) {
+      const mission = await prisma.mission.findFirst({
+        where: { droneId, status: { in: OPEN_MISSION_STATUSES } },
+      });
+      if (!mission) return null;
+
+      const { drone } = await endEarly(
+        mission.id,
+        `Mission aborted: drone ${droneId} set to ${droneStatus} by operator`,
+        droneStatus
+      );
+      return drone;
+    },
+  };
+}
