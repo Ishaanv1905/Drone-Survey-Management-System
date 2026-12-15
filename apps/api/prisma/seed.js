@@ -4,6 +4,19 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
+// The seed deletes everything first, so make sure nobody runs it against a
+// shared or hosted database by accident.
+function assertSafeToClear() {
+  const { hostname } = new URL(process.env.DATABASE_URL);
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+  if (!isLocal && process.env.SEED_REMOTE !== "yes") {
+    throw new Error(
+      `DATABASE_URL points to ${hostname}. Seeding deletes all data there. ` +
+        "Set SEED_REMOTE=yes if that is really what you want.",
+    );
+  }
+}
+
 // A small fleet parked around Bengaluru (the planner's default map centre).
 const DRONES = [
   {
@@ -37,6 +50,8 @@ const DRONES = [
 ];
 
 async function main() {
+  assertSafeToClear();
+
   // Children before parents: foreign keys are ON DELETE RESTRICT.
   await prisma.$transaction([
     prisma.missionLog.deleteMany(),
