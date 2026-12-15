@@ -44,6 +44,7 @@ export const api = {
   listMissions: (filters, signal) => request(`/missions${query(filters)}`, { signal }),
   getMission: (id, signal) => request(`/missions/${id}`, { signal }),
   getMissionLogs: (id, signal) => request(`/missions/${id}/logs`, { signal }),
+  getTelemetry: (id, signal) => request(`/missions/${id}/telemetry`, { signal }),
   createMission: (body) => request("/missions", { method: "POST", body }),
   startMission: (id) => request(`/missions/${id}/start`, { method: "POST" }),
   abortMission: (id) => request(`/missions/${id}/abort`, { method: "POST" }),

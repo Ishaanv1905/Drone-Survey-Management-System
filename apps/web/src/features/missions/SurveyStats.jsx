@@ -18,7 +18,8 @@ export function SurveyStats({ stats, flight }) {
           ...(flight
             ? [
                 ["Flight time", formatDuration(flight.durationSeconds)],
-                ["Battery use", `${formatNumber(flight.batteryUsed)}%`],
+                // Rounded up, like in the pre-flight checks.
+                ["Battery use", `${Math.ceil(flight.batteryUsed)}%`],
               ]
             : []),
         ]}

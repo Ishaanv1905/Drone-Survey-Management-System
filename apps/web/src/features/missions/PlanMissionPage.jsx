@@ -93,6 +93,7 @@ export default function PlanMissionPage() {
 
   return (
     <div className="lg:grid lg:h-dvh lg:grid-cols-[24rem_1fr]">
+      <title>Plan a mission · Drone Survey Ops</title>
       <form
         noValidate
         onSubmit={submit}

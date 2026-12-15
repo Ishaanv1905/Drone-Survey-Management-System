@@ -1,14 +1,16 @@
 import { ACTIVE_MISSION_STATUSES } from "@drone-survey/shared";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { Page } from "../../components/layout/AppShell";
 import { BaseMap, FitTo } from "../../components/map/BaseMap";
 import { DroneMarker } from "../../components/map/DroneMarker";
+import { FlightTrail } from "../../components/map/FlightTrail";
 import { SurveyRoute } from "../../components/map/SurveyRoute";
 import { Card } from "../../components/ui/Card";
 import { Details } from "../../components/ui/Details";
 import { BatteryMeter, Meter } from "../../components/ui/Meter";
 import { PageHeader } from "../../components/ui/PageHeader";
-import { QueryState } from "../../components/ui/QueryState";
+import { ErrorState, QueryState } from "../../components/ui/QueryState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import {
   formatArea,
@@ -19,6 +21,8 @@ import {
   humanize,
 } from "../../lib/format";
 import { useMission } from "../../lib/queries";
+import { useTelemetry } from "../../lib/telemetry";
+import { FlightRecorder } from "./FlightRecorder";
 import { MissionActions } from "./MissionActions";
 import { MissionTimeline } from "./MissionTimeline";
 
@@ -29,7 +33,7 @@ export default function MissionDetailPage() {
   return (
     <Page>
       <QueryState query={query} label="Loading mission">
-        {(mission) => <MissionDetail mission={mission} />}
+        {(mission) => <MissionDetail key={mission.id} mission={mission} />}
       </QueryState>
     </Page>
   );
@@ -38,6 +42,13 @@ export default function MissionDetailPage() {
 function MissionDetail({ mission }) {
   const { drone, report } = mission;
   const isActive = ACTIVE_MISSION_STATUSES.includes(mission.status);
+  const telemetry = useTelemetry(mission.id, isActive);
+  // The moment picked in the flight recorder, or null to follow the drone.
+  const [moment, setMoment] = useState(null);
+
+  const samples = telemetry.data ?? [];
+  const replayed = moment === null ? undefined : samples[moment];
+  const isOnMap = isActive || replayed !== undefined;
 
   return (
     <>
@@ -48,9 +59,32 @@ function MissionDetail({ mission }) {
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-6">
-          <Card className="h-[28rem] overflow-hidden">
-            <MissionMap mission={mission} isActive={isActive} />
+          <Card className="overflow-hidden">
+            <div className="h-[28rem]">
+              <MissionMap
+                mission={mission}
+                telemetry={samples}
+                drone={isOnMap && { ...drone, ...replayed, status: "IN_MISSION" }}
+              />
+            </div>
+            <MapLegend hasFlown={samples.length > 0} />
           </Card>
+          {mission.status !== "PLANNED" &&
+            (telemetry.isError ? (
+              <Card title="Flight recorder">
+                <ErrorState error={telemetry.error} onRetry={telemetry.refetch} />
+              </Card>
+            ) : (
+              telemetry.data && (
+                <FlightRecorder
+                  telemetry={samples}
+                  plannedSeconds={isActive ? mission.plannedSeconds : null}
+                  moment={moment}
+                  onMoment={setMoment}
+                  isFlying={isActive}
+                />
+              )
+            ))}
           {report && (
             <Card title="Survey report">
               <Details
@@ -127,16 +161,38 @@ function MissionDetail({ mission }) {
   );
 }
 
-function MissionMap({ mission, isActive }) {
+function MissionMap({ mission, telemetry, drone }) {
   const everything = [...mission.waypoints, ...(mission.boundary ?? [])];
+  if (mission.homeLatitude != null) {
+    everything.push({ latitude: mission.homeLatitude, longitude: mission.homeLongitude });
+  }
   return (
     <BaseMap>
       <SurveyRoute boundary={mission.boundary} waypoints={mission.waypoints} />
-      {isActive && <DroneMarker drone={mission.drone} />}
+      <FlightTrail telemetry={telemetry} />
+      {drone && <DroneMarker drone={drone} />}
       <FitTo
         positions={everything.map(({ latitude, longitude }) => [latitude, longitude])}
         fitKey={mission.id}
       />
     </BaseMap>
+  );
+}
+
+function MapLegend({ hasFlown }) {
+  return (
+    <ul className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line px-4 py-2.5 text-xs text-muted">
+      <LegendItem color="bg-accent">Planned route</LegendItem>
+      {hasFlown && <LegendItem color="bg-blue-700">Flown path</LegendItem>}
+    </ul>
+  );
+}
+
+function LegendItem({ color, children }) {
+  return (
+    <li className="flex items-center gap-2">
+      <span className={`h-0.5 w-5 rounded-full ${color}`} aria-hidden />
+      {children}
+    </li>
   );
 }
