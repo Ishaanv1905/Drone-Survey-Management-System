@@ -12,10 +12,13 @@ const envSchema = z.object({
   CORS_ORIGIN: z
     .string()
     .default("http://localhost:5173")
-    .transform((value) => value.split(",").map((origin) => origin.trim()).filter(Boolean)),
-  LOG_LEVEL: z
-    .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
-    .default("info"),
+    .transform((value) =>
+      value
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    ),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
 export function loadConfig(env = process.env) {
@@ -23,7 +26,9 @@ export function loadConfig(env = process.env) {
   const settings = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
   const result = envSchema.safeParse(settings);
   if (!result.success) {
-    const problems = result.error.issues.map((issue) => `  ${issue.path.join(".")} ${issue.message}`);
+    const problems = result.error.issues.map(
+      (issue) => `  ${issue.path.join(".")} ${issue.message}`,
+    );
     throw new Error(`Invalid environment configuration:\n${problems.join("\n")}`);
   }
 

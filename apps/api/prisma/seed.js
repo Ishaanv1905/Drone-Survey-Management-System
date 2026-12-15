@@ -6,10 +6,34 @@ const prisma = new PrismaClient();
 
 // A small fleet parked around Bengaluru (the planner's default map centre).
 const DRONES = [
-  { name: "Drone-Alpha", status: "AVAILABLE", batteryPercent: 85, latitude: 12.9716, longitude: 77.5946 },
-  { name: "Drone-Beta", status: "AVAILABLE", batteryPercent: 42, latitude: 12.9721, longitude: 77.5951 },
-  { name: "Drone-Gamma", status: "AVAILABLE", batteryPercent: 98, latitude: 12.9352, longitude: 77.6245 },
-  { name: "Drone-Delta", status: "CHARGING", batteryPercent: 23, latitude: 13.0358, longitude: 77.597 },
+  {
+    name: "Drone-Alpha",
+    status: "AVAILABLE",
+    batteryPercent: 85,
+    latitude: 12.9716,
+    longitude: 77.5946,
+  },
+  {
+    name: "Drone-Beta",
+    status: "AVAILABLE",
+    batteryPercent: 42,
+    latitude: 12.9721,
+    longitude: 77.5951,
+  },
+  {
+    name: "Drone-Gamma",
+    status: "AVAILABLE",
+    batteryPercent: 98,
+    latitude: 12.9352,
+    longitude: 77.6245,
+  },
+  {
+    name: "Drone-Delta",
+    status: "CHARGING",
+    batteryPercent: 23,
+    latitude: 13.0358,
+    longitude: 77.597,
+  },
 ];
 
 async function main() {

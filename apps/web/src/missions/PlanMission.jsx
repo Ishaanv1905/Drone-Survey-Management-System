@@ -20,9 +20,7 @@ function PlanMission() {
   const [altitude, setAltitude] = useState(50);
   const [overlapPercent, setOverlapPercent] = useState(70);
   const [areaType, setAreaType] = useState("GRID");
-  const [waypoints, setWaypoints] = useState([
-    { latitude: "", longitude: "", sequence: 1 },
-  ]);
+  const [waypoints, setWaypoints] = useState([{ latitude: "", longitude: "", sequence: 1 }]);
 
   const [errors, setErrors] = useState({});
   const [successMessage, setSuccessMessage] = useState("");
@@ -40,10 +38,7 @@ function PlanMission() {
 
   const addWaypoint = () => {
     setSuccessMessage("");
-    setWaypoints((prev) => [
-      ...prev,
-      { latitude: "", longitude: "", sequence: prev.length + 1 },
-    ]);
+    setWaypoints((prev) => [...prev, { latitude: "", longitude: "", sequence: prev.length + 1 }]);
   };
 
   const removeWaypoint = (index) => {
@@ -62,16 +57,20 @@ function PlanMission() {
     setWaypoints((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], [field]: value };
-      
+
       // If updating lat/lng and both are valid, center map on first valid waypoint
-      if ((field === "latitude" || field === "longitude") && copy[index].latitude && copy[index].longitude) {
+      if (
+        (field === "latitude" || field === "longitude") &&
+        copy[index].latitude &&
+        copy[index].longitude
+      ) {
         const lat = parseFloat(copy[index].latitude);
         const lng = parseFloat(copy[index].longitude);
         if (!isNaN(lat) && !isNaN(lng)) {
           setMapCenter([lat, lng]);
         }
       }
-      
+
       return copy;
     });
   };
@@ -189,17 +188,15 @@ function PlanMission() {
 
       <form onSubmit={handleSubmit}>
         <div>
-          <label>Mission Name:</label><br />
+          <label>Mission Name:</label>
+          <br />
           <input value={name} onChange={(e) => setName(e.target.value)} />
-          {errors.name && (
-            <div style={{ color: "red", fontSize: "12px" }}>
-              {errors.name}
-            </div>
-          )}
+          {errors.name && <div style={{ color: "red", fontSize: "12px" }}>{errors.name}</div>}
         </div>
 
         <div>
-          <label>Select Drone:</label><br />
+          <label>Select Drone:</label>
+          <br />
           <select value={droneId} onChange={(e) => setDroneId(e.target.value)}>
             <option value="">-- Select Drone --</option>
             {drones.map((drone) => (
@@ -208,47 +205,39 @@ function PlanMission() {
               </option>
             ))}
           </select>
-          {errors.droneId && (
-            <div style={{ color: "red", fontSize: "12px" }}>
-              {errors.droneId}
-            </div>
-          )}
+          {errors.droneId && <div style={{ color: "red", fontSize: "12px" }}>{errors.droneId}</div>}
         </div>
 
         <div>
-          <label>Flight Altitude (m):</label><br />
+          <label>Flight Altitude (m):</label>
+          <br />
           <input
             type="number"
             value={altitude || ""}
             onChange={(e) => setAltitude(Number(e.target.value))}
           />
           {errors.altitude && (
-            <div style={{ color: "red", fontSize: "12px" }}>
-              {errors.altitude}
-            </div>
+            <div style={{ color: "red", fontSize: "12px" }}>{errors.altitude}</div>
           )}
         </div>
 
         <div>
-          <label>Overlap Percentage:</label><br />
+          <label>Overlap Percentage:</label>
+          <br />
           <input
             type="number"
             value={overlapPercent || ""}
             onChange={(e) => setOverlapPercent(Number(e.target.value))}
           />
           {errors.overlapPercent && (
-            <div style={{ color: "red", fontSize: "12px" }}>
-              {errors.overlapPercent}
-            </div>
+            <div style={{ color: "red", fontSize: "12px" }}>{errors.overlapPercent}</div>
           )}
         </div>
 
         <div>
-          <label>Survey Pattern:</label><br />
-          <select
-            value={areaType}
-            onChange={(e) => setAreaType(e.target.value)}
-          >
+          <label>Survey Pattern:</label>
+          <br />
+          <select value={areaType} onChange={(e) => setAreaType(e.target.value)}>
             {AREA_TYPES.map((type) => (
               <option key={type} value={type}>
                 {type.charAt(0) + type.slice(1).toLowerCase()}
@@ -284,18 +273,18 @@ function PlanMission() {
                   attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
-                
+
                 {/* Map click handler */}
                 <MapClickHandler onMapClick={addWaypointFromMap} />
-                
+
                 {/* Waypoint markers */}
                 {waypoints.map((wp, index) => {
                   if (!wp.latitude || !wp.longitude) return null;
-                  
+
                   const lat = parseFloat(wp.latitude);
                   const lng = parseFloat(wp.longitude);
                   if (isNaN(lat) || isNaN(lng)) return null;
-                  
+
                   return (
                     <Marker
                       key={`${index}-${lat}-${lng}`}
@@ -317,7 +306,7 @@ function PlanMission() {
                     </Marker>
                   );
                 })}
-                
+
                 {/* Flight path polyline */}
                 {waypoints.filter((wp) => wp.latitude && wp.longitude).length >= 2 && (
                   <Polyline
@@ -355,9 +344,7 @@ function PlanMission() {
                     type="number"
                     step="any"
                     value={wp.latitude || ""}
-                    onChange={(e) =>
-                      updateWaypoint(index, "latitude", e.target.value)
-                    }
+                    onChange={(e) => updateWaypoint(index, "latitude", e.target.value)}
                     placeholder="e.g., 12.9716"
                     style={{ width: "150px", marginLeft: "5px" }}
                   />
@@ -369,9 +356,7 @@ function PlanMission() {
                     type="number"
                     step="any"
                     value={wp.longitude || ""}
-                    onChange={(e) =>
-                      updateWaypoint(index, "longitude", e.target.value)
-                    }
+                    onChange={(e) => updateWaypoint(index, "longitude", e.target.value)}
                     placeholder="e.g., 77.5946"
                     style={{ width: "150px", marginLeft: "5px" }}
                   />
@@ -424,11 +409,7 @@ function PlanMission() {
           </button>
         </div>
 
-        {errors.submit && (
-          <div style={{ color: "red", marginTop: "10px" }}>
-            {errors.submit}
-          </div>
-        )}
+        {errors.submit && <div style={{ color: "red", marginTop: "10px" }}>{errors.submit}</div>}
 
         <br />
         <button type="submit" disabled={submitting}>

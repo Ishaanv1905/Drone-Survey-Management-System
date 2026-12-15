@@ -48,15 +48,13 @@ function ViewMissions() {
         prevMissions.map((mission) =>
           mission.id === update.missionId
             ? {
-                 ...mission,
+                ...mission,
                 status: update.status ?? mission.status,
                 progressPercent:
-                update.progress !== undefined
-              ? update.progress
-              : mission.progressPercent,
+                  update.progress !== undefined ? update.progress : mission.progressPercent,
               }
-            : mission
-        )
+            : mission,
+        ),
       );
     });
 
@@ -65,8 +63,8 @@ function ViewMissions() {
         prevMissions.map((mission) =>
           mission.drone?.id === updatedDrone.id
             ? { ...mission, drone: { ...mission.drone, ...updatedDrone } }
-            : mission
-        )
+            : mission,
+        ),
       );
 
       setMissionDetails((prev) => {
@@ -99,7 +97,7 @@ function ViewMissions() {
 
     try {
       const res = await fetch(`${API_URL}/api/missions/${missionId}`);
-      
+
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
         console.error(`Failed to fetch mission ${missionId}:`, res.status, errorData);
@@ -142,17 +140,17 @@ function ViewMissions() {
 
     const elapsed = (new Date() - new Date(mission.startTime)) / 1000; // seconds
     const progress = mission.progressPercent;
-    
+
     if (progress === 0) return null;
-    
+
     const totalEstimated = (elapsed / progress) * 100;
     const remaining = totalEstimated - elapsed;
-    
+
     if (remaining < 0) return "Less than 1 minute";
-    
+
     const minutes = Math.floor(remaining / 60);
     const seconds = Math.floor(remaining % 60);
-    
+
     return `${minutes}m ${seconds}s`;
   };
 
@@ -167,7 +165,7 @@ function ViewMissions() {
         if (action === "abort") return { ...mission, status: "ABORTED" };
         if (action === "start") return { ...mission, status: "ARMED" };
         return mission;
-      })
+      }),
     );
 
     try {
@@ -211,7 +209,15 @@ function ViewMissions() {
       </div>
 
       {actionError && (
-        <div style={{ background: "#fdecea", color: "#b71c1c", padding: "10px", borderRadius: "4px", marginBottom: "15px" }}>
+        <div
+          style={{
+            background: "#fdecea",
+            color: "#b71c1c",
+            padding: "10px",
+            borderRadius: "4px",
+            marginBottom: "15px",
+          }}
+        >
           {actionError}
         </div>
       )}
@@ -272,12 +278,12 @@ function ViewMissions() {
                           mission.status === "IN_PROGRESS"
                             ? "#d4edda"
                             : mission.status === "COMPLETED"
-                            ? "#d1ecf1"
-                            : mission.status === "FAILED"
-                            ? "#f5c6cb"
-                            : mission.status === "ABORTED"
-                            ? "#f8d7da"
-                            : "#fff3cd",
+                              ? "#d1ecf1"
+                              : mission.status === "FAILED"
+                                ? "#f5c6cb"
+                                : mission.status === "ABORTED"
+                                  ? "#f8d7da"
+                                  : "#fff3cd",
                         color: "#333",
                       }}
                     >
@@ -311,11 +317,25 @@ function ViewMissions() {
 
             {/* Progress bar */}
             <div style={{ marginTop: "10px", width: "100%", maxWidth: "400px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "5px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "12px",
+                  marginBottom: "5px",
+                }}
+              >
                 <span>Progress</span>
                 <span>{mission.progressPercent || 0}%</span>
               </div>
-              <div style={{ width: "100%", background: "#ddd", borderRadius: "4px", overflow: "hidden" }}>
+              <div
+                style={{
+                  width: "100%",
+                  background: "#ddd",
+                  borderRadius: "4px",
+                  overflow: "hidden",
+                }}
+              >
                 <div
                   style={{
                     width: `${mission.progressPercent || 0}%`,
@@ -414,163 +434,164 @@ function ViewMissions() {
                       <strong>Error:</strong> {details.error}
                     </div>
                   ) : (
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
-                    {/* Mission Details */}
-                    <div>
-                      <h5 style={{ marginTop: 0 }}>Mission Details</h5>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                        <div>
-                          <strong>Altitude:</strong> {details.altitude} m
-                        </div>
-                        <div>
-                          <strong>Overlap:</strong> {details.overlapPercent}%
-                        </div>
-                        <div>
-                          <strong>Pattern:</strong> {details.areaType}
-                        </div>
-                        <div>
-                          <strong>Waypoints:</strong> {waypoints.length}
-                        </div>
-                        {details.startTime && (
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+                      {/* Mission Details */}
+                      <div>
+                        <h5 style={{ marginTop: 0 }}>Mission Details</h5>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                           <div>
-                            <strong>Start Time:</strong>{" "}
-                            {new Date(details.startTime).toLocaleString()}
+                            <strong>Altitude:</strong> {details.altitude} m
                           </div>
-                        )}
-                        {details.endTime && (
                           <div>
-                            <strong>End Time:</strong>{" "}
-                            {new Date(details.endTime).toLocaleString()}
+                            <strong>Overlap:</strong> {details.overlapPercent}%
                           </div>
-                        )}
-                        {details.startTime && details.endTime && (
                           <div>
-                            <strong>Duration:</strong>{" "}
-                            {Math.round(
-                              (new Date(details.endTime) - new Date(details.startTime)) / 1000
-                            )}{" "}
-                            seconds
+                            <strong>Pattern:</strong> {details.areaType}
                           </div>
-                        )}
-                        {details.report && (
-                          <>
+                          <div>
+                            <strong>Waypoints:</strong> {waypoints.length}
+                          </div>
+                          {details.startTime && (
                             <div>
-                              <strong>Distance:</strong> {details.report.distanceMeters} m
+                              <strong>Start Time:</strong>{" "}
+                              {new Date(details.startTime).toLocaleString()}
                             </div>
+                          )}
+                          {details.endTime && (
                             <div>
-                              <strong>Area Covered:</strong> {details.report.areaCovered} sq m
+                              <strong>End Time:</strong>{" "}
+                              {new Date(details.endTime).toLocaleString()}
                             </div>
-                          </>
+                          )}
+                          {details.startTime && details.endTime && (
+                            <div>
+                              <strong>Duration:</strong>{" "}
+                              {Math.round(
+                                (new Date(details.endTime) - new Date(details.startTime)) / 1000,
+                              )}{" "}
+                              seconds
+                            </div>
+                          )}
+                          {details.report && (
+                            <>
+                              <div>
+                                <strong>Distance:</strong> {details.report.distanceMeters} m
+                              </div>
+                              <div>
+                                <strong>Area Covered:</strong> {details.report.areaCovered} sq m
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Map View */}
+                      <div>
+                        <h5 style={{ marginTop: 0 }}>Flight Path</h5>
+                        {waypoints.length > 0 ? (
+                          <div
+                            style={{
+                              border: "2px solid #ddd",
+                              borderRadius: "8px",
+                              overflow: "hidden",
+                              height: "300px",
+                            }}
+                          >
+                            <MapContainer
+                              center={getMapCenter()}
+                              zoom={13}
+                              style={{ height: "100%", width: "100%" }}
+                              scrollWheelZoom={true}
+                            >
+                              <TileLayer
+                                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                              />
+
+                              {/* Waypoint markers */}
+                              {waypoints.map((wp, idx) => {
+                                const isCompleted =
+                                  mission.status === "IN_PROGRESS" &&
+                                  mission.progressPercent &&
+                                  idx <
+                                    Math.floor((waypoints.length * mission.progressPercent) / 100);
+
+                                return (
+                                  <Marker key={wp.id} position={[wp.latitude, wp.longitude]}>
+                                    <Popup>
+                                      Waypoint {wp.sequence}
+                                      <br />
+                                      {isCompleted ? "✓ Completed" : "Pending"}
+                                    </Popup>
+                                  </Marker>
+                                );
+                              })}
+
+                              {/* Flight path polyline */}
+                              {waypoints.length >= 2 && (
+                                <>
+                                  {/* Completed path (green) */}
+                                  {mission.status === "IN_PROGRESS" &&
+                                    mission.progressPercent > 0 && (
+                                      <Polyline
+                                        positions={waypoints
+                                          .slice(
+                                            0,
+                                            Math.max(
+                                              1,
+                                              Math.floor(
+                                                (waypoints.length * mission.progressPercent) / 100,
+                                              ),
+                                            ),
+                                          )
+                                          .map((wp) => [wp.latitude, wp.longitude])}
+                                        color="#28a745"
+                                        weight={3}
+                                        opacity={0.8}
+                                      />
+                                    )}
+                                  {/* Remaining path (blue) */}
+                                  <Polyline
+                                    positions={waypoints.map((wp) => [wp.latitude, wp.longitude])}
+                                    color="#2563eb"
+                                    weight={2}
+                                    opacity={0.5}
+                                    dashArray="5, 5"
+                                  />
+                                </>
+                              )}
+
+                              {/* Live drone marker */}
+                              {details?.drone?.latitude != null &&
+                                details?.drone?.longitude != null && (
+                                  <Marker
+                                    position={[details.drone.latitude, details.drone.longitude]}
+                                  >
+                                    <Popup>
+                                      {details.drone.name}
+                                      <br />
+                                      Telemetry: {details.drone.speed ?? 0} m/s,{" "}
+                                      {details.drone.altitude ?? 0} m
+                                    </Popup>
+                                  </Marker>
+                                )}
+                            </MapContainer>
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              padding: "20px",
+                              textAlign: "center",
+                              color: "#666",
+                              border: "2px dashed #ddd",
+                              borderRadius: "8px",
+                            }}
+                          >
+                            No waypoints available
+                          </div>
                         )}
                       </div>
                     </div>
-
-                    {/* Map View */}
-                    <div>
-                      <h5 style={{ marginTop: 0 }}>Flight Path</h5>
-                      {waypoints.length > 0 ? (
-                        <div
-                          style={{
-                            border: "2px solid #ddd",
-                            borderRadius: "8px",
-                            overflow: "hidden",
-                            height: "300px",
-                          }}
-                        >
-                          <MapContainer
-                            center={getMapCenter()}
-                            zoom={13}
-                            style={{ height: "100%", width: "100%" }}
-                            scrollWheelZoom={true}
-                          >
-                            <TileLayer
-                              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                            />
-
-                            {/* Waypoint markers */}
-                            {waypoints.map((wp, idx) => {
-                              const isCompleted =
-                                mission.status === "IN_PROGRESS" &&
-                                mission.progressPercent &&
-                                idx < Math.floor((waypoints.length * mission.progressPercent) / 100);
-
-                              return (
-                                <Marker
-                                  key={wp.id}
-                                  position={[wp.latitude, wp.longitude]}
-                                >
-                                  <Popup>
-                                    Waypoint {wp.sequence}
-                                    <br />
-                                    {isCompleted ? "✓ Completed" : "Pending"}
-                                  </Popup>
-                                </Marker>
-                              );
-                            })}
-
-                            {/* Flight path polyline */}
-                            {waypoints.length >= 2 && (
-                              <>
-                                {/* Completed path (green) */}
-                                {mission.status === "IN_PROGRESS" && mission.progressPercent > 0 && (
-                                  <Polyline
-                                    positions={waypoints
-                                      .slice(
-                                        0,
-                                        Math.max(
-                                          1,
-                                          Math.floor(
-                                            (waypoints.length * mission.progressPercent) / 100
-                                          )
-                                        )
-                                      )
-                                      .map((wp) => [wp.latitude, wp.longitude])}
-                                    color="#28a745"
-                                    weight={3}
-                                    opacity={0.8}
-                                  />
-                                )}
-                                {/* Remaining path (blue) */}
-                                <Polyline
-                                  positions={waypoints.map((wp) => [wp.latitude, wp.longitude])}
-                                  color="#2563eb"
-                                  weight={2}
-                                  opacity={0.5}
-                                  dashArray="5, 5"
-                                />
-                              </>
-                            )}
-
-                            {/* Live drone marker */}
-                            {details?.drone?.latitude != null &&
-                              details?.drone?.longitude != null && (
-                                <Marker position={[details.drone.latitude, details.drone.longitude]}>
-                                  <Popup>
-                                    {details.drone.name}
-                                    <br />
-                                    Telemetry: {details.drone.speed ?? 0} m/s,{" "}
-                                    {details.drone.altitude ?? 0} m
-                                  </Popup>
-                                </Marker>
-                              )}
-                          </MapContainer>
-                        </div>
-                      ) : (
-                        <div
-                          style={{
-                            padding: "20px",
-                            textAlign: "center",
-                            color: "#666",
-                            border: "2px dashed #ddd",
-                            borderRadius: "8px",
-                          }}
-                        >
-                          No waypoints available
-                        </div>
-                      )}
-                    </div>
-                  </div>
                   )
                 ) : (
                   <div style={{ textAlign: "center", padding: "20px", color: "#666" }}>

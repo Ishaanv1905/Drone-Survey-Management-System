@@ -26,8 +26,7 @@ function Navbar() {
             textDecoration: "none",
             color: "white",
             padding: "10px 15px",
-            background:
-              location.pathname === tab.path ? "#2563eb" : "#333",
+            background: location.pathname === tab.path ? "#2563eb" : "#333",
           }}
         >
           {tab.name}

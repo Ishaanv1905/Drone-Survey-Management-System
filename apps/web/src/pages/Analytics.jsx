@@ -17,7 +17,7 @@ function Analytics() {
   useEffect(() => {
     Promise.all([getJson("/api/analytics"), getJson(`/api/missions?limit=${TABLE_LIMIT}`)])
       .then(([summary, { missions, pagination }]) =>
-        setData({ summary, missions, total: pagination.total })
+        setData({ summary, missions, total: pagination.total }),
       )
       .catch((err) => {
         console.error("Error fetching analytics:", err);
@@ -29,7 +29,7 @@ function Analytics() {
 
   const { summary, missions, total } = data;
   const missionsByStatus = Object.fromEntries(
-    MISSION_STATUSES.map((status) => [status, missions.filter((m) => m.status === status)])
+    MISSION_STATUSES.map((status) => [status, missions.filter((m) => m.status === status)]),
   );
 
   return (
@@ -137,7 +137,7 @@ function Analytics() {
                   </tbody>
                 </table>
               </div>
-            )
+            ),
         )}
       </div>
     </div>

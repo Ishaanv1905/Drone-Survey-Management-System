@@ -54,7 +54,10 @@ export function phaseTelemetry(status, cruiseAltitude) {
 }
 
 // What the drone reports while surveying.
-export function surveyTelemetry({ waypoints, cruiseAltitude, progressPercent }, random = Math.random) {
+export function surveyTelemetry(
+  { waypoints, cruiseAltitude, progressPercent },
+  random = Math.random,
+) {
   return {
     ...positionAt(waypoints, progressPercent),
     speed: round2(MAX_SPEED_MPS * (0.75 + random() * 0.25)),

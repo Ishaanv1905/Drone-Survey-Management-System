@@ -15,7 +15,14 @@ function requestLogLevel(req, res, err) {
 
 // Builds the Express app from services that already exist, so a test can pass in
 // its own.
-export function createApp({ config, logger, prisma, dronesService, missionsService, analyticsService }) {
+export function createApp({
+  config,
+  logger,
+  prisma,
+  dronesService,
+  missionsService,
+  analyticsService,
+}) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -27,7 +34,7 @@ export function createApp({ config, logger, prisma, dronesService, missionsServi
         req: ({ method, url }) => ({ method, url }),
         res: ({ statusCode }) => ({ statusCode }),
       },
-    })
+    }),
   );
   app.use(cors({ origin: config.corsOrigins }));
   app.use(express.json());

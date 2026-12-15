@@ -84,7 +84,9 @@ export function createMissionsService({ prisma, realtime, lifecycle, runner }) {
       const { status } = await findOrThrow(missionId);
       const { mission } = await endEarly(
         missionId,
-        status === "PLANNED" ? "Mission cancelled before launch" : "Mission aborted by user request"
+        status === "PLANNED"
+          ? "Mission cancelled before launch"
+          : "Mission aborted by user request",
       );
       return mission;
     },
@@ -100,7 +102,7 @@ export function createMissionsService({ prisma, realtime, lifecycle, runner }) {
       const { drone } = await endEarly(
         mission.id,
         `Mission aborted: drone ${droneId} set to ${droneStatus} by operator`,
-        droneStatus
+        droneStatus,
       );
       return drone;
     },

@@ -53,7 +53,7 @@ function Drones() {
   useEffect(() => {
     socket.on(SOCKET_EVENTS.DRONE_UPDATE, (updatedDrone) => {
       setDrones((prev) =>
-        prev.map((d) => (d.id === updatedDrone.id ? { ...d, ...updatedDrone } : d))
+        prev.map((d) => (d.id === updatedDrone.id ? { ...d, ...updatedDrone } : d)),
       );
     });
     socket.on(SOCKET_EVENTS.DRONE_CREATED, reload);
@@ -139,12 +139,8 @@ function Drones() {
       >
         <h3 style={{ marginTop: 0 }}>Add Drone to Fleet</h3>
 
-        {createSuccess && (
-          <p style={{ color: "#1e7e34", marginBottom: "10px" }}>{createSuccess}</p>
-        )}
-        {createError && (
-          <p style={{ color: "#b02a37", marginBottom: "10px" }}>{createError}</p>
-        )}
+        {createSuccess && <p style={{ color: "#1e7e34", marginBottom: "10px" }}>{createSuccess}</p>}
+        {createError && <p style={{ color: "#b02a37", marginBottom: "10px" }}>{createError}</p>}
 
         <form
           onSubmit={handleCreateDrone}
@@ -154,61 +150,47 @@ function Drones() {
             type="text"
             placeholder="Drone name"
             value={newDrone.name}
-            onChange={(e) =>
-              setNewDrone((prev) => ({ ...prev, name: e.target.value }))
-            }
+            onChange={(e) => setNewDrone((prev) => ({ ...prev, name: e.target.value }))}
           />
           <input
             type="number"
             placeholder="Battery %"
             value={newDrone.batteryPercent}
-            onChange={(e) =>
-              setNewDrone((prev) => ({ ...prev, batteryPercent: e.target.value }))
-            }
+            onChange={(e) => setNewDrone((prev) => ({ ...prev, batteryPercent: e.target.value }))}
           />
           <input
             type="number"
             step="any"
             placeholder="Latitude (optional)"
             value={newDrone.latitude}
-            onChange={(e) =>
-              setNewDrone((prev) => ({ ...prev, latitude: e.target.value }))
-            }
+            onChange={(e) => setNewDrone((prev) => ({ ...prev, latitude: e.target.value }))}
           />
           <input
             type="number"
             step="any"
             placeholder="Longitude (optional)"
             value={newDrone.longitude}
-            onChange={(e) =>
-              setNewDrone((prev) => ({ ...prev, longitude: e.target.value }))
-            }
+            onChange={(e) => setNewDrone((prev) => ({ ...prev, longitude: e.target.value }))}
           />
           <input
             type="number"
             step="any"
             placeholder="Altitude m (optional)"
             value={newDrone.altitude}
-            onChange={(e) =>
-              setNewDrone((prev) => ({ ...prev, altitude: e.target.value }))
-            }
+            onChange={(e) => setNewDrone((prev) => ({ ...prev, altitude: e.target.value }))}
           />
           <input
             type="number"
             step="any"
             placeholder="Speed m/s (optional)"
             value={newDrone.speed}
-            onChange={(e) =>
-              setNewDrone((prev) => ({ ...prev, speed: e.target.value }))
-            }
+            onChange={(e) => setNewDrone((prev) => ({ ...prev, speed: e.target.value }))}
           />
           <input
             type="number"
             placeholder="Signal % (optional)"
             value={newDrone.signalStrength}
-            onChange={(e) =>
-              setNewDrone((prev) => ({ ...prev, signalStrength: e.target.value }))
-            }
+            onChange={(e) => setNewDrone((prev) => ({ ...prev, signalStrength: e.target.value }))}
           />
           <div>
             <button type="submit" style={{ padding: "8px 14px" }}>
@@ -269,8 +251,8 @@ function Drones() {
                   drone.status === "AVAILABLE"
                     ? "#d4f8d4"
                     : drone.status === "CHARGING"
-                    ? "#fff3cd"
-                    : "#f8d7da",
+                      ? "#fff3cd"
+                      : "#f8d7da",
                 color: "#333",
               }}
             >
@@ -282,13 +264,11 @@ function Drones() {
 
           {/* 🔹 Details */}
           <div>
-            <strong>Battery:</strong>{" "}
-            <BatteryIndicator level={drone.batteryPercent} />
+            <strong>Battery:</strong> <BatteryIndicator level={drone.batteryPercent} />
           </div>
 
           <div>
-            <strong>Signal:</strong>{" "}
-            <SignalStrengthIndicator level={drone.signalStrength} />
+            <strong>Signal:</strong> <SignalStrengthIndicator level={drone.signalStrength} />
           </div>
 
           <p>
@@ -363,7 +343,6 @@ function Drones() {
       )}
     </div>
   );
-
 }
 
 export default Drones;

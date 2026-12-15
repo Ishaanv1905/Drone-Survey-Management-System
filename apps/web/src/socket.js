@@ -21,7 +21,7 @@ socket.on("connect", () => {
 socket.on("disconnect", (reason) => {
   isConnected = false;
   console.log("WebSocket disconnected:", reason);
-  
+
   if (reason === "io server disconnect") {
     // Server disconnected, manually reconnect
     socket.connect();

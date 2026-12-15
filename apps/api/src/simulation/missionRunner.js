@@ -122,15 +122,19 @@ export class MissionRunner {
 
     switch (status) {
       case "ARMED":
-        return this.#schedule(run, armedMs, () => this.#enter(run, "TAKEOFF", "Mission taking off"));
+        return this.#schedule(run, armedMs, () =>
+          this.#enter(run, "TAKEOFF", "Mission taking off"),
+        );
       case "TAKEOFF":
         return this.#schedule(run, takeoffMs, () =>
-          this.#enter(run, "IN_PROGRESS", "Mission in progress")
+          this.#enter(run, "IN_PROGRESS", "Mission in progress"),
         );
       case "IN_PROGRESS":
         return run.progressPercent < 100
           ? this.#schedule(run, progressTickMs, () => this.#survey(run))
-          : this.#schedule(run, 0, () => this.#enter(run, "RETURNING", "Mission returning to base"));
+          : this.#schedule(run, 0, () =>
+              this.#enter(run, "RETURNING", "Mission returning to base"),
+            );
       case "RETURNING":
         return this.#schedule(run, returningMs, () => this.#complete(run));
       default:

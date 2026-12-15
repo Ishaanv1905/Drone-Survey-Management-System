@@ -20,7 +20,14 @@ export function createServer({ config, logger, timings }) {
   const dronesService = createDronesService({ prisma, realtime, missionsService });
   const analyticsService = createAnalyticsService({ prisma });
 
-  const app = createApp({ config, logger, prisma, dronesService, missionsService, analyticsService });
+  const app = createApp({
+    config,
+    logger,
+    prisma,
+    dronesService,
+    missionsService,
+    analyticsService,
+  });
   const httpServer = http.createServer(app);
   // After the app: Socket.IO handles its own path and passes the rest to Express.
   realtime.attach(httpServer);

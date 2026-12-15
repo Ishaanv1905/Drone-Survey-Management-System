@@ -23,7 +23,7 @@ export function dronesRoutes({ dronesService }) {
     validate({ params: idParamsSchema, body: updateDroneStatusSchema }),
     async (req, res) => {
       res.json(await dronesService.setStatus(req.valid.params.id, req.valid.body.status));
-    }
+    },
   );
 
   return router;
