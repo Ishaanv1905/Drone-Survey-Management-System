@@ -7,6 +7,7 @@ import {
   stateAt,
 } from "@drone-survey/shared";
 import { createReport } from "../src/simulation/report.js";
+import { samplesBetween } from "../src/simulation/telemetry.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MISSIONS_PER_DRONE = 8;
@@ -14,7 +15,7 @@ const MISSIONS_PER_DRONE = 8;
 // Made-up survey sites: corners in metres east and north of the drone's home.
 const SITES = [
   {
-    name: "Solar farm",
+    name: "Rooftops",
     corners: [
       [150, 100],
       [650, 160],
@@ -23,7 +24,7 @@ const SITES = [
     ],
   },
   {
-    name: "Quarry",
+    name: "Storm drains",
     corners: [
       [-520, 80],
       [-180, 40],
@@ -33,7 +34,7 @@ const SITES = [
     ],
   },
   {
-    name: "Lake shore",
+    name: "Road junction",
     corners: [
       [60, -480],
       [420, -520],
@@ -77,15 +78,51 @@ export function createDemoMissions(drones, now = Date.now()) {
   );
 }
 
-function createMission({ drone, site, flight, startTime, isAborted }) {
+// A mission that only needs someone to press Start.
+export function createReadyMission(drone) {
+  const { mission } = planDemoMission({
+    drone,
+    site: SITES[0],
+    flight: FLIGHTS[0],
+    startBattery: drone.batteryPercent,
+  });
+  return {
+    ...mission,
+    status: "PLANNED",
+    logs: { create: { toStatus: "PLANNED", message: "Mission planned" } },
+  };
+}
+
+// The part that every mission has, whether it has flown yet or not.
+function planDemoMission({ drone, site, flight, startBattery }) {
   const { toPosition } = createProjection(drone);
   const boundary = site.corners.map(([x, y]) => toPosition({ x, y }));
   const { waypoints } = planSurvey({ ...flight, boundary });
   const home = homeOf(drone, waypoints);
   const profile = createFlightProfile({ ...flight, home, waypoints });
 
-  const problem = preflightChecks(profile, 100).find(({ ok }) => !ok);
+  const problem = preflightChecks(profile, startBattery).find(({ ok }) => !ok);
   if (problem) throw new Error(`Demo mission ${site.name} cannot fly: ${problem.message}`);
+
+  return {
+    profile,
+    mission: {
+      name: `${site.name} – ${flight.areaType.toLowerCase()} survey`,
+      ...flight,
+      boundary,
+      droneId: drone.id,
+      homeLatitude: home.latitude,
+      homeLongitude: home.longitude,
+      startBattery,
+      plannedSeconds: Math.round(profile.durationSeconds),
+      waypoints: { create: waypoints },
+    },
+  };
+}
+
+function createMission({ drone, site, flight, startTime, isAborted }) {
+  const startBattery = 100;
+  const { mission, profile } = planDemoMission({ drone, site, flight, startBattery });
 
   // An aborted mission stops halfway.
   const flightSeconds = profile.durationSeconds * (isAborted ? 0.5 : 1);
@@ -94,24 +131,19 @@ function createMission({ drone, site, flight, startTime, isAborted }) {
   const createdAt = after(-15 * 60);
 
   return {
-    name: `${site.name} – ${flight.areaType.toLowerCase()} survey`,
-    ...flight,
-    boundary,
-    droneId: drone.id,
+    ...mission,
     status: isAborted ? "ABORTED" : "COMPLETED",
-    homeLatitude: home.latitude,
-    homeLongitude: home.longitude,
-    startBattery: 100,
-    plannedSeconds: Math.round(profile.durationSeconds),
     flightSeconds,
     progressPercent: stateAt(profile, flightSeconds).progressPercent,
     createdAt,
     startTime,
     endTime,
-    waypoints: { create: waypoints },
+    telemetry: {
+      createMany: { data: samplesBetween({ profile, startBattery }, -1, flightSeconds) },
+    },
     report: isAborted
       ? undefined
-      : { create: { ...createReport({ ...flight, boundary }, profile), createdAt: endTime } },
+      : { create: { ...createReport(mission, profile), createdAt: endTime } },
     logs: {
       create: [
         { toStatus: "PLANNED", message: "Mission planned", createdAt },

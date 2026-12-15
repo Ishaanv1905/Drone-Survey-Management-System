@@ -53,6 +53,7 @@ model Mission {
   waypoints Waypoint[]
   report    SurveyReport?
   logs      MissionLog[]
+  telemetry TelemetrySample[]
 
   @@index([status])
   @@index([droneId])
@@ -95,6 +96,23 @@ model MissionLog {
   mission   Mission @relation(fields: [missionId], references: [id])
 
   @@index([missionId])
+}
+
+/// Where the drone was and what it reported, every few seconds of a flight.
+model TelemetrySample {
+  /// Seconds of flight since launch.
+  second         Int
+  latitude       Float
+  longitude      Float
+  altitude       Float
+  speed          Float
+  batteryPercent Int
+  signalStrength Int
+
+  missionId Int
+  mission   Mission @relation(fields: [missionId], references: [id])
+
+  @@id([missionId, second])
 }
 
 enum DroneStatus {

@@ -22,6 +22,10 @@ export function missionsRoutes({ missionsService }) {
     res.json(await missionsService.listLogs(req.valid.params.id));
   });
 
+  router.get("/:id/telemetry", withId, async (req, res) => {
+    res.json(await missionsService.listTelemetry(req.valid.params.id));
+  });
+
   router.post("/:id/start", withId, async (req, res) => {
     res.json(await missionsService.start(req.valid.params.id));
   });

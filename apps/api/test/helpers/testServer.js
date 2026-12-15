@@ -95,7 +95,11 @@ export async function startTestServer({ timings } = {}) {
         socket.once("connect", resolve);
         socket.once("connect_error", reject);
       });
-      return { events, close: () => socket.close() };
+      return {
+        events,
+        send: (name, data) => socket.emit(name, data),
+        close: () => socket.close(),
+      };
     },
   };
 }

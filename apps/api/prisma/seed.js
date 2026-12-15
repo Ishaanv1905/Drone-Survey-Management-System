@@ -1,8 +1,8 @@
-// Resets the database to a known demo state: a small drone fleet and the missions
-// it flew in the last 8 weeks.
+// Resets the database to a known demo state: a small drone fleet, the missions it
+// flew in the last 8 weeks, and one that is ready to launch.
 // Run with: npm run db:seed
 import { PrismaClient } from "@prisma/client";
-import { createDemoMissions } from "./demoMissions.js";
+import { createDemoMissions, createReadyMission } from "./demoMissions.js";
 
 const prisma = new PrismaClient();
 
@@ -56,6 +56,7 @@ async function main() {
 
   // Children before parents: foreign keys are ON DELETE RESTRICT.
   await prisma.$transaction([
+    prisma.telemetrySample.deleteMany(),
     prisma.missionLog.deleteMany(),
     prisma.surveyReport.deleteMany(),
     prisma.waypoint.deleteMany(),
@@ -71,7 +72,14 @@ async function main() {
   const missions = createDemoMissions(drones).sort((a, b) => a.createdAt - b.createdAt);
   for (const data of missions) await prisma.mission.create({ data });
 
-  console.log(`Seeded ${drones.length} drones and ${missions.length} past missions.`);
+  // A mission holds its drone from the moment it is planned.
+  const gamma = drones.find(({ name }) => name === "Drone-Gamma");
+  await prisma.mission.create({ data: createReadyMission(gamma) });
+  await prisma.drone.update({ where: { id: gamma.id }, data: { status: "IN_MISSION" } });
+
+  console.log(
+    `Seeded ${drones.length} drones, ${missions.length} past missions and 1 ready to launch.`,
+  );
 }
 
 main()

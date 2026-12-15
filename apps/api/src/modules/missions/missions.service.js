@@ -55,7 +55,7 @@ export function createMissionsService({ prisma, realtime, lifecycle, runner }) {
 
   return {
     async list({ page, limit, status }) {
-      const where = { status };
+      const where = { status: status && { in: status } };
       const [missions, total] = await Promise.all([
         prisma.mission.findMany({
           where,
@@ -79,6 +79,14 @@ export function createMissionsService({ prisma, realtime, lifecycle, runner }) {
     async listLogs(missionId) {
       const { logs } = await findOrThrow(missionId, { logs: { orderBy: { id: "asc" } } });
       return logs;
+    },
+
+    // Everything the drone recorded on this mission so far, oldest first.
+    async listTelemetry(missionId) {
+      const { telemetry } = await findOrThrow(missionId, {
+        telemetry: { orderBy: { second: "asc" }, omit: { missionId: true } },
+      });
+      return telemetry;
     },
 
     // Plans the route, then reserves the drone and saves the mission in one

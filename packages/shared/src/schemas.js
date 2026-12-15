@@ -95,7 +95,12 @@ const pagination = {
 
 export const listMissionsQuerySchema = z.object({
   ...pagination,
-  status: oneOf("status", MISSION_STATUSES).optional(),
+  // One status, or several separated by commas.
+  status: z
+    .string()
+    .transform((value) => value.split(","))
+    .pipe(z.array(oneOf("status", MISSION_STATUSES)))
+    .optional(),
 });
 
 export const listDronesQuerySchema = z.object({

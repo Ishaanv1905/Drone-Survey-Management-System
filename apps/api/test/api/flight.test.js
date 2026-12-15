@@ -1,6 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFlightProfile, planSurvey, stateAt } from "@drone-survey/shared";
+import {
+  createFlightProfile,
+  planSurvey,
+  stateAt,
+  TELEMETRY_INTERVAL_SECONDS,
+} from "@drone-survey/shared";
 import { clearDatabase, HOME, startTestServer } from "../helpers/testServer.js";
 
 const missionEvents = (dashboard, missionId) =>
@@ -106,6 +111,11 @@ describe("flying a mission", () => {
       /^Resumed after server restart/.test(message),
     );
     expect(resumed).toHaveLength(1);
+
+    // The recording goes on where it stopped, without a gap.
+    const { body: telemetry } = await server.api.get(`/api/missions/${id}/telemetry`);
+    const steps = telemetry.slice(1).map(({ second }, i) => second - telemetry[i].second);
+    expect(Math.max(...steps)).toBe(TELEMETRY_INTERVAL_SECONDS);
   });
 
   it("resumes from any phase exactly where it was", async () => {
@@ -117,6 +127,7 @@ describe("flying a mission", () => {
     for (const flightSeconds of [5, 15, profile.durationSeconds - 5]) {
       const { phase } = stateAt(profile, flightSeconds);
       await server.prisma.surveyReport.deleteMany();
+      await server.prisma.telemetrySample.deleteMany();
       await server.prisma.mission.update({ where: { id }, data: { status: phase, flightSeconds } });
 
       server = await startTestServer();

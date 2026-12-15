@@ -82,7 +82,7 @@ describe("MissionRunner", () => {
     for (const [, status, { missionData, droneData }] of lifecycle.recordTelemetry.mock.calls) {
       const state = stateAt(profile, missionData.flightSeconds);
       expect(status).toBe(state.phase);
-      expect(droneData.latitude).toBe(state.latitude);
+      expect(droneData.latitude).toBeCloseTo(state.latitude, 7);
       expect(droneData.batteryPercent).toBe(Math.round(90 - state.batteryUsed));
     }
     expect(savedTimes().length).toBeGreaterThan(20);

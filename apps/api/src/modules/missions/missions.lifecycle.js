@@ -14,11 +14,31 @@ export function createMissionLifecycle({ prisma, realtime }) {
     return mission;
   }
 
+  function saveTelemetry(tx, missionId, samples) {
+    return tx.telemetrySample.createMany({
+      data: samples.map((sample) => ({ ...sample, missionId })),
+    });
+  }
+
+  // Only called once a change has been committed, so dashboards never show
+  // something that was rolled back.
+  function announce({ mission, drone }, { message, telemetry }) {
+    // First, because dashboards stop watching once they hear that it has ended.
+    if (telemetry.length > 0) realtime.telemetryRecorded(mission.id, telemetry);
+    realtime.missionUpdated(mission, message);
+    realtime.droneUpdated(drone);
+  }
+
   return {
-    // Moves a mission to `toStatus` together with its log entry, its drone and,
-    // on completion, its report. Either all of it is saved or none of it.
-    async transition(missionId, toStatus, { message, missionData, droneData, report }) {
-      const { mission, drone } = await prisma.$transaction(async (tx) => {
+    // Moves a mission to `toStatus` together with its log entry, its drone, any
+    // new telemetry and, on completion, its report. Either all of it is saved or
+    // none of it.
+    async transition(
+      missionId,
+      toStatus,
+      { message, missionData, droneData, report, telemetry = [] },
+    ) {
+      const saved = await prisma.$transaction(async (tx) => {
         const current = await lockMission(tx, missionId);
         if (!canTransition(current.status, toStatus)) {
           throw new ConflictError(`Mission is ${current.status} and cannot change to ${toStatus}`);
@@ -34,19 +54,18 @@ export function createMissionLifecycle({ prisma, realtime }) {
           },
         });
         const drone = await tx.drone.update({ where: { id: current.droneId }, data: droneData });
+        await saveTelemetry(tx, missionId, telemetry);
         return { mission, drone };
       });
 
-      // Only announce a change once it has been committed.
-      realtime.missionUpdated(mission, message);
-      realtime.droneUpdated(drone);
-      return { mission, drone };
+      announce(saved, { message, telemetry });
+      return saved;
     },
 
     // Saves one telemetry tick. Throws if the mission is no longer in
     // `expectedStatus`, so a late tick cannot overwrite an abort.
-    async recordTelemetry(missionId, expectedStatus, { missionData, droneData }) {
-      const { mission, drone } = await prisma.$transaction(async (tx) => {
+    async recordTelemetry(missionId, expectedStatus, { missionData, droneData, telemetry }) {
+      const saved = await prisma.$transaction(async (tx) => {
         const current = await lockMission(tx, missionId);
         if (current.status !== expectedStatus) {
           throw new ConflictError(`Mission is ${current.status}, not ${expectedStatus}`);
@@ -54,11 +73,11 @@ export function createMissionLifecycle({ prisma, realtime }) {
 
         const mission = await tx.mission.update({ where: { id: missionId }, data: missionData });
         const drone = await tx.drone.update({ where: { id: current.droneId }, data: droneData });
+        await saveTelemetry(tx, missionId, telemetry);
         return { mission, drone };
       });
 
-      realtime.missionUpdated(mission);
-      realtime.droneUpdated(drone);
+      announce(saved, { telemetry });
     },
   };
 }

@@ -1,12 +1,7 @@
-import {
-  ACTIVE_MISSION_STATUSES,
-  createFlightProfile,
-  distanceBetween,
-  signalAt,
-  stateAt,
-} from "@drone-survey/shared";
+import { ACTIVE_MISSION_STATUSES, createFlightProfile, stateAt } from "@drone-survey/shared";
 import { ConflictError, NotFoundError } from "../lib/errors.js";
 import { createReport } from "./report.js";
+import { readingAt, samplesBetween } from "./telemetry.js";
 
 const DEFAULT_TIMINGS = {
   tickMs: 1000,
@@ -56,7 +51,8 @@ export class MissionRunner {
     const { mission } = await this.#lifecycle.transition(missionId, "ARMED", {
       message: MESSAGES.ARMED,
       missionData: { startTime: new Date() },
-      droneData: telemetryAt(run, 0),
+      droneData: droneDataAt(run, 0),
+      telemetry: run.profile ? samplesBetween(run, -1, 0) : [],
     });
     this.#track(run, "ARMED");
     return mission;
@@ -113,6 +109,7 @@ export class MissionRunner {
       // Missions that ended before flights were modelled have no home. They
       // never get past the status check, so they need no profile either.
       profile: mission.homeLatitude == null ? null : profileOf(mission),
+      startBattery: mission.startBattery,
       status: mission.status,
       flightSeconds: mission.flightSeconds,
       lastActivityAt: Date.now(),
@@ -161,16 +158,19 @@ export class MissionRunner {
       run.profile.durationSeconds,
     );
     const state = stateAt(run.profile, flightSeconds);
-    const missionData = { flightSeconds, progressPercent: state.progressPercent };
-    const droneData = telemetryAt(run, flightSeconds);
+    const change = {
+      missionData: { flightSeconds, progressPercent: state.progressPercent },
+      droneData: droneDataAt(run, flightSeconds),
+      telemetry: samplesBetween(run, run.flightSeconds, flightSeconds),
+    };
 
     let { status } = run;
     if (state.phase === status) {
-      await this.#lifecycle.recordTelemetry(run.missionId, status, { missionData, droneData });
+      await this.#lifecycle.recordTelemetry(run.missionId, status, change);
     } else {
       // One phase per tick, so that none is skipped however fast time runs.
       status = PHASES[PHASES.indexOf(status) + 1];
-      await this.#enter(run, status, { missionData, droneData });
+      await this.#enter(run, status, change);
     }
 
     // Only move on once the tick is saved, so a retry repeats the same one.
@@ -178,14 +178,14 @@ export class MissionRunner {
     run.flightSeconds = flightSeconds;
   }
 
-  #enter(run, status, { missionData, droneData }) {
-    const change = { message: MESSAGES[status], missionData, droneData };
+  #enter(run, status, change) {
+    const details = { ...change, message: MESSAGES[status] };
     if (status === "COMPLETED") {
-      change.missionData = { ...missionData, endTime: new Date() };
-      change.droneData = { ...droneData, status: "AVAILABLE" };
-      change.report = createReport(run.mission, run.profile);
+      details.missionData = { ...change.missionData, endTime: new Date() };
+      details.droneData = { ...change.droneData, status: "AVAILABLE" };
+      details.report = createReport(run.mission, run.profile);
     }
-    return this.#lifecycle.transition(run.missionId, status, change);
+    return this.#lifecycle.transition(run.missionId, status, details);
   }
 
   // Gives up on missions that have made no progress for too long, because a step
@@ -227,17 +227,5 @@ const profileOf = (mission) =>
     overlapPercent: mission.overlapPercent,
   });
 
-// What the drone reports after `seconds` of flight.
-function telemetryAt({ profile, mission }, seconds) {
-  if (!profile) return {};
-  const state = stateAt(profile, seconds);
-  return {
-    latitude: state.latitude,
-    longitude: state.longitude,
-    altitude: Number(state.altitude.toFixed(1)),
-    speed: Number(state.speed.toFixed(1)),
-    batteryPercent: Math.round(mission.startBattery - state.batteryUsed),
-    signalStrength: signalAt(distanceBetween(profile.home, state)),
-    lastHeartbeat: new Date(),
-  };
-}
+const droneDataAt = (run, seconds) =>
+  run.profile && { ...readingAt(run, seconds), lastHeartbeat: new Date() };

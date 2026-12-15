@@ -93,6 +93,13 @@ describe("URL values", () => {
     expect(idParamsSchema.safeParse({ id }).success).toBe(false);
   });
 
+  it("accepts several mission statuses separated by commas", () => {
+    const parse = (status) => listMissionsQuerySchema.safeParse({ status });
+    expect(parse("PLANNED").data.status).toEqual(["PLANNED"]);
+    expect(parse("ARMED,TAKEOFF").data.status).toEqual(["ARMED", "TAKEOFF"]);
+    expect(parse("ARMED,NOPE").success).toBe(false);
+  });
+
   it("limits the page size", () => {
     expect(listMissionsQuerySchema.safeParse({ limit: "101" }).success).toBe(false);
   });
