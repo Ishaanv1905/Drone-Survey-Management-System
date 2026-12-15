@@ -20,6 +20,7 @@
     "seed": "node prisma/seed.js"
   },
   "dependencies": {
+    "@drone-survey/shared": "*",
     "@prisma/client": "^6.19.1",
     "cors": "^2.8.5",
     "express": "^5.2.1",
