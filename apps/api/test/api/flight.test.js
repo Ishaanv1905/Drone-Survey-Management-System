@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ACTIVE_MISSION_STATUSES,
   createFlightProfile,
   planSurvey,
   stateAt,
@@ -70,13 +71,17 @@ describe("flying a mission", () => {
     dashboard.close();
   });
 
-  it("can be aborted at any moment without anything being written afterwards", async () => {
+  it("can be aborted in every phase without anything being written afterwards", async () => {
+    // Slower than in the other tests, so that even on a very fast computer no
+    // phase is over before the abort arrives.
+    await server.stop();
+    server = await startTestServer({ simSpeed: 250 });
     const dashboard = await server.connectDashboard();
 
-    for (const delay of [0, 10, 25, 45, 60, 100, 180, 300]) {
+    for (const phase of ACTIVE_MISSION_STATUSES) {
       const { id } = await server.planMission(drone.id);
       await server.startMission(id);
-      await sleep(delay);
+      await server.waitForStatus(id, phase);
 
       // Sent twice at the same moment: only one of them may win.
       const responses = await Promise.all([

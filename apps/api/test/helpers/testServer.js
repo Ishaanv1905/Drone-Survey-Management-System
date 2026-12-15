@@ -23,7 +23,7 @@ export const FIELD = [
 export const HOME = { latitude: 12.969, longitude: 77.59 };
 
 // Starts the real API on a free port, with helpers for talking to it.
-export async function startTestServer({ timings } = {}) {
+export async function startTestServer({ timings, simSpeed = FAST_SIMULATION } = {}) {
   const config = loadConfig({
     NODE_ENV: "test",
     PORT: "0",
@@ -31,7 +31,7 @@ export async function startTestServer({ timings } = {}) {
     LOG_LEVEL: "silent",
   });
   const server = createServer({
-    config: { ...config, simSpeed: FAST_SIMULATION },
+    config: { ...config, simSpeed },
     logger: createLogger(config),
     timings: { ...FAST_TIMINGS, ...timings },
   });
