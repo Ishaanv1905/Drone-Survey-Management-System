@@ -16,9 +16,9 @@ function drawOnMap(corners) {
   for (const [clientX, clientY] of corners) fireEvent.click(map, { clientX, clientY });
 }
 
-async function openPlanner() {
+async function openPlanner(drone) {
   const fetch = mockApi({
-    "GET /drones": page({ drones: [DRONE] }),
+    "GET /drones": page({ drones: [{ ...DRONE, ...drone }] }),
     "POST /missions": () => ({ ...MISSION, waypoints: [] }),
   });
   renderApp("/missions/new");
@@ -63,8 +63,24 @@ describe("mission planner", () => {
     await waitFor(() => expect(screen.queryByText(/crosses itself/)).not.toBeInTheDocument());
   });
 
+  it.each([
+    ["its battery is low", { batteryPercent: 22 }, /including a reserve of 20%/],
+    ["it is far away", { latitude: 20 }, /beyond its radio range/],
+  ])("does not send a mission the drone cannot fly because %s", async (_case, drone, reason) => {
+    const sent = await openPlanner({ latitude: null, ...drone });
+    await userEvent.type(screen.getByLabelText("Mission name"), "Quarry");
+    // In this order, because choosing a drone first moves the map to it.
+    drawOnMap(SQUARE);
+    await userEvent.selectOptions(screen.getByLabelText("Drone"), String(DRONE.id));
+    expect(await screen.findByText(reason)).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Save mission" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("cannot fly the mission");
+    expect(sent()).toHaveLength(0);
+  });
+
   it("sends the area, not the route, because the server plans it", async () => {
-    const sent = await openPlanner();
+    const sent = await openPlanner({ latitude: null, longitude: null });
     await userEvent.type(screen.getByLabelText("Mission name"), "Quarry");
     await userEvent.selectOptions(screen.getByLabelText("Drone"), String(DRONE.id));
     drawOnMap(SQUARE);

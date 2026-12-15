@@ -1,12 +1,22 @@
 import { MISSION_STATUSES } from "@drone-survey/shared";
 import { Link } from "react-router-dom";
 import { Page } from "../../components/layout/AppShell";
+import { BarList } from "../../components/charts/BarList";
+import { ColumnChart } from "../../components/charts/ColumnChart";
 import { Card } from "../../components/ui/Card";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { EmptyState, QueryState } from "../../components/ui/QueryState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
-import { formatArea, formatDateTime, formatDistance, formatDuration } from "../../lib/format";
+import {
+  formatArea,
+  formatDateTime,
+  formatDistance,
+  formatDuration,
+  formatWeek,
+} from "../../lib/format";
 import { useAnalytics, useMissions } from "../../lib/queries";
+
+const countMissions = (count) => (count === 1 ? "1 mission" : `${count} missions`);
 
 export default function AnalyticsPage() {
   const analytics = useAnalytics();
@@ -22,9 +32,36 @@ export default function AnalyticsPage() {
             <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <Stat label="Missions completed" value={summary.completedMissions} />
               <Stat label="Distance flown" value={formatDistance(summary.totalDistanceMeters)} />
-              <Stat label="Area covered" value={formatArea(summary.totalAreaCovered)} />
+              <Stat label="Area photographed" value={formatArea(summary.totalAreaCovered)} />
               <Stat label="Flight time" value={formatDuration(summary.totalDurationSeconds)} />
             </dl>
+            {summary.byDrone.length > 0 && (
+              <div className="grid items-start gap-6 lg:grid-cols-2">
+                <Card title="Area photographed per week">
+                  <ColumnChart
+                    data={summary.weekly.map(({ weekStart, areaCovered, missions }) => ({
+                      label: formatWeek(weekStart),
+                      value: areaCovered,
+                      detail: countMissions(missions),
+                    }))}
+                    format={formatArea}
+                    labelHeading="Week starting"
+                    valueHeading="Area"
+                  />
+                </Card>
+                <Card title="Flight time by drone">
+                  <BarList
+                    data={summary.byDrone.map(({ id, name, flightSeconds, missions }) => ({
+                      id,
+                      label: name,
+                      value: flightSeconds,
+                      detail: countMissions(missions),
+                    }))}
+                    format={formatDuration}
+                  />
+                </Card>
+              </div>
+            )}
             <Card title="Missions by status">
               <ul className="grid grid-cols-2 gap-x-6 gap-y-3 p-4 sm:grid-cols-4">
                 {MISSION_STATUSES.map((status) => (

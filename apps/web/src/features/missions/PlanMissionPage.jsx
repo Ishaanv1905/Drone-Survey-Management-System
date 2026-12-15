@@ -12,6 +12,7 @@ import { ChoiceGroup } from "../../components/ui/ChoiceGroup";
 import { SelectField, TextField } from "../../components/ui/Field";
 import { humanize } from "../../lib/format";
 import { useCreateMission, useDrones } from "../../lib/queries";
+import { PreflightChecks } from "./PreflightChecks";
 import { SurveyStats } from "./SurveyStats";
 import { useSurveyPlan } from "./useSurveyPlan";
 
@@ -59,8 +60,8 @@ export default function PlanMissionPage() {
     }),
     [form, boundary],
   );
-  const { plan, error: planError } = useSurveyPlan(mission);
   const drone = drones.data?.drones.find(({ id }) => id === mission.droneId);
+  const { plan, flight, checks, error: planError } = useSurveyPlan(mission, drone);
 
   const update = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -78,6 +79,9 @@ export default function PlanMissionPage() {
     const result = createMissionSchema.safeParse(mission);
     if (!result.success) return setErrors(toFieldErrors(result.error));
     if (planError) return; // already on screen
+    if (checks?.some(({ ok }) => !ok)) {
+      return setErrors({ form: "This drone cannot fly the mission. See the pre-flight checks." });
+    }
 
     create.mutate(result.data, {
       onSuccess: ({ id }) => navigate(`/missions/${id}`),
@@ -180,7 +184,11 @@ export default function PlanMissionPage() {
           </div>
         </div>
 
-        {plan && <SurveyStats stats={plan.stats} />}
+        {plan && <SurveyStats stats={plan.stats} flight={flight} />}
+        {checks && <PreflightChecks checks={checks} />}
+        {plan && !drone && (
+          <p className="text-sm text-muted">Select a drone to check its battery and range.</p>
+        )}
         {problem && (
           <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">
             {problem}

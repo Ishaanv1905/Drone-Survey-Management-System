@@ -102,7 +102,12 @@ export const useSetDroneStatus = () =>
 
 function patchMission(mission, update) {
   return mission.id === update.missionId
-    ? { ...mission, status: update.status, progressPercent: update.progress }
+    ? {
+        ...mission,
+        status: update.status,
+        progressPercent: update.progress,
+        flightSeconds: update.flightSeconds,
+      }
     : mission;
 }
 

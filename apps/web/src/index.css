@@ -15,6 +15,9 @@
   --color-accent: #c2410c;
   --color-accent-strong: #9a3412;
   --color-accent-soft: #fff1e8;
+
+  /* Data in charts. Orange is for actions and the route on the map. */
+  --color-chart: #257de0;
 }
 
 @layer base {

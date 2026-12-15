@@ -58,7 +58,18 @@ function MissionDetail({ mission }) {
                 items={[
                   ["Flight time", formatDuration(report.durationSeconds)],
                   ["Distance flown", formatDistance(report.distanceMeters)],
-                  ["Area covered", formatArea(report.areaCovered)],
+                  [
+                    "Battery used",
+                    report.batteryUsedPercent == null ? "–" : `${report.batteryUsedPercent}%`,
+                  ],
+                  ["Area photographed", formatArea(report.areaCovered)],
+                  ["Photos", formatNumber(report.photoCount)],
+                  [
+                    "Detail",
+                    report.groundSampleCm == null
+                      ? "–"
+                      : `${formatNumber(report.groundSampleCm, 1)} cm/px`,
+                  ],
                 ]}
               />
             </Card>
@@ -71,10 +82,15 @@ function MissionDetail({ mission }) {
               <Meter label="Progress" value={mission.progressPercent} />
               <Details
                 items={[
+                  ["Planned flight time", formatDuration(mission.plannedSeconds)],
+                  ["Flown", formatDuration(mission.flightSeconds)],
                   ["Started", formatDateTime(mission.startTime)],
                   ["Ended", formatDateTime(mission.endTime)],
                 ]}
               />
+              {isActive && (
+                <p className="text-xs text-muted">The simulation runs faster than real time.</p>
+              )}
             </div>
           </Card>
           <Card title={drone.name} action={<StatusBadge status={drone.status} />}>

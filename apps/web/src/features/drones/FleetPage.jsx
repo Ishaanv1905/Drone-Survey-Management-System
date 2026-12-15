@@ -83,6 +83,7 @@ function DroneCard({ drone }) {
   const setStatus = useSetDroneStatus();
 
   const isCharging = drone.status === "CHARGING";
+  const isFull = drone.status === "AVAILABLE" && drone.batteryPercent >= 100;
   const next = isCharging ? "AVAILABLE" : "CHARGING";
   const change = () => setStatus.mutate({ id: drone.id, status: next });
 
@@ -111,10 +112,11 @@ function DroneCard({ drone }) {
         <Button
           icon={isCharging ? PlugZap : BatteryCharging}
           busy={setStatus.isPending}
+          disabled={isFull || setStatus.isPending}
           onClick={handleClick}
           className="w-full"
         >
-          {isCharging ? "Stop charging" : "Send to charge"}
+          {isCharging ? "Stop charging" : isFull ? "Fully charged" : "Send to charge"}
         </Button>
       </div>
       <ConfirmDialog request={request} onClose={() => setRequest(null)} />
