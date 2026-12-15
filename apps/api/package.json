@@ -16,9 +16,6 @@
     "db:reset": "prisma migrate reset",
     "db:studio": "prisma studio"
   },
-  "prisma": {
-    "seed": "node prisma/seed.js"
-  },
   "dependencies": {
     "@drone-survey/shared": "*",
     "@prisma/client": "^6.19.1",
