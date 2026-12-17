@@ -25,11 +25,13 @@ export function FlightDemo({ demo, home, corners, isUntouched, settings, onCorne
 
   return (
     <div>
-      <div className="relative h-[24rem] bg-[#6f9648] sm:h-[28rem] lg:h-[min(34rem,58dvh)]">
+      <div className="relative h-[24rem] overflow-hidden sm:h-[28rem] lg:h-[clamp(28rem,58dvh,34rem)]">
+        {/* Always as tall as its box, so that no corner of the field is ever cut
+            off. Narrow screens crop the sides, wide ones show more land. */}
         <svg
           viewBox={`0 0 ${LAND.width} ${LAND.height}`}
-          preserveAspectRatio="xMidYMid slice"
-          className="size-full select-none"
+          className="absolute left-1/2 h-full w-auto max-w-none -translate-x-1/2 overflow-visible select-none"
+          style={{ aspectRatio: `${LAND.width} / ${LAND.height}` }}
           role="group"
           aria-label="A field being surveyed by a drone"
         >

@@ -1,13 +1,14 @@
 import { memo } from "react";
 import { LAND } from "./useDemoFlight";
 
+// The outer fields go on past the edges of the land, to fill very wide screens.
 const PARCELS = [
-  { points: "0,0 466,0 498,250 0,296", fill: "#8aa84f", rows: 12 },
-  { points: "0,314 500,268 540,600 0,600", fill: "#d8b365", rows: 96 },
+  { points: "-1600,0 466,0 498,250 -1600,444", fill: "#8aa84f", rows: 12 },
+  { points: "-1600,461 500,268 540,600 -1600,600", fill: "#d8b365", rows: 96 },
   { points: "488,0 1010,0 1004,600 562,600", fill: "#6f9648" },
   { points: "1040,0 1330,0 1318,236 1036,214", fill: "#dcc779", rows: 4 },
   { points: "1036,232 1317,254 1300,600 1028,600", fill: "#7fa14b", rows: 88 },
-  { points: "1350,0 1600,0 1600,600 1318,600", fill: "#a5b65c", rows: 28 },
+  { points: "1350,0 3200,0 3200,600 1318,600", fill: "#a5b65c", rows: 28 },
 ];
 
 const TREES = [
@@ -48,7 +49,7 @@ export const Landscape = memo(function Landscape() {
       </defs>
 
       {/* Tracks between the fields show through the gaps. */}
-      <rect width={LAND.width} height={LAND.height} fill="#e8dfc6" />
+      <rect x={-LAND.width} width={LAND.width * 3} height={LAND.height} fill="#e8dfc6" />
       {PARCELS.map(({ points, fill, rows }) => (
         <g key={points}>
           <polygon points={points} fill={fill} />
